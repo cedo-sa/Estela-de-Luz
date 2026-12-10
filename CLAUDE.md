@@ -41,9 +41,17 @@ Consecuencias:
 `menu` → `countdown` → `play` → `over` (podio). `paused` guarda el anterior en `prevState`.
 
 ## Sonido
-`Sound.stopMotors()` apaga motor y zumbido de aros; se llama en `endMatch`, al pausar y en
-`toMenu`. En `loop()`, el motor solo se actualiza si `state === 'play'` *después* de comprobar
-el fin de partida.
+Motor eléctrico de ciencia ficción (sin osciladores sawtooth/square de "gasolina"):
+`makeEngineVoice` = tono base sine + triangle + capa FM (+ silbido de turbina en el jugador);
+`setEngineVoice(v, f, k)` sube tono, profundidad FM y brillo con la velocidad `f` (= speed/45).
+- Rivales: 3 voces con `PannerNode` para las 3 motos más cercanas (`Sound.setRivals`), con
+  Doppler calculado a mano (los navegadores ya no lo hacen en el PannerNode).
+- `updateEngineSounds(dt)` (al final de sonido.js) lo coordina todo cada fotograma en `play`.
+- `Sound.turbo()` barrido con eco (`echoIn`); `Sound.zap()` / `screech()` chirridos eléctricos.
+
+`Sound.stopMotors()` apaga motor, rivales y zumbido de aros; se llama en `endMatch`, al pausar
+y en `toMenu`. En `loop()`, el motor solo se actualiza si `state === 'play'` *después* de
+comprobar el fin de partida.
 
 ## Pruebas
 `window.__ml` (al final de main.js) expone ganchos para probar desde la consola:

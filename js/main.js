@@ -175,8 +175,7 @@ function loop(ts) {
     // si endMatch() acaba de ejecutarse, ya los apagó y no deben volver a encenderse.
     if (state === 'play') {
       const pl = onFoot(player) ? player.foot : player;
-      Sound.setSpeed(player.alive ? player.speed / 45 : 0.5);
-      Sound.setEngine(player.alive);
+      updateEngineSounds(dt);   // motor del jugador, chirridos y motos rivales cercanas (sonido.js)
       let hum = 0;
       for (const d of rings) hum = Math.max(hum, clamp(1 - Math.hypot(d.x - pl.x, d.z - pl.z) / 220, 0, 1));
       Sound.setHum(hum, 70 + hum * 50);
