@@ -38,17 +38,17 @@ const BIKES = [
   { name: 'GARRA', desc: 'Curva cerrada, turbo rápido', spd: 0.95, turn: 1.18, turbo: 1.35 },
 ];
 const DIFF = {
-  facil:   { aggr: 0.5, err: 2.2, think: 0.12, turbo: 0, look: 0.7 },
-  normal:  { aggr: 1.0, err: 1.0, think: 0.08, turbo: 0.5, look: 1.0 },
-  dificil: { aggr: 1.35, err: 0.5, think: 0.06, turbo: 1, look: 1.15 },
-  experto: { aggr: 1.7, err: 0.2, think: 0.045, turbo: 1, look: 1.3 },
+  facil:   { aggr: 0.5, err: 2.2, think: 0.12, turbo: 0, look: 0.7, cut: 0 },
+  normal:  { aggr: 1.0, err: 1.0, think: 0.08, turbo: 0.5, look: 1.0, cut: 0.3 },
+  dificil: { aggr: 1.35, err: 0.5, think: 0.06, turbo: 1, look: 1.15, cut: 0.6 },
+  experto: { aggr: 1.7, err: 0.2, think: 0.045, turbo: 1, look: 1.3, cut: 0.9 },
 };
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
 };
-const CFG_DEF = { diff: 'normal', n: 8, dur: 180, ctrl: 'swipe', rings: 1, fov: 105, quality: 'auto', music: 1, vib: 1, char: 0, bike: 0 };
+const CFG_DEF = { diff: 'normal', n: 8, dur: 180, ctrl: 'swipe', turn: 'libre', rings: 1, fov: 105, quality: 'auto', music: 1, vib: 1, char: 0, bike: 0 };
 let cfg = Object.assign({}, CFG_DEF);
 try { Object.assign(cfg, JSON.parse(store.get('ml_cfg', '{}'))); } catch (e) {}
 const saveCfg = () => store.set('ml_cfg', JSON.stringify(cfg));
@@ -57,6 +57,7 @@ const CFG_SCHEMA = [
   { k: 'n', label: 'COMPETIDORES (contándote)', opts: [[4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']] },
   { k: 'dur', label: 'DURACIÓN DE LA PARTIDA', opts: [[60, '1 min'], [180, '3 min'], [300, '5 min']] },
   { k: 'ctrl', label: 'CONTROL EN CELULAR', opts: [['swipe', 'Deslizar'], ['buttons', 'Botones']] },
+  { k: 'turn', label: 'TIPO DE GIRO', opts: [['libre', 'Giro libre'], ['clasico', 'Giro clásico 90°']] },
   { k: 'rings', label: 'LANZADORES DE AROS DE LUZ', opts: [[1, 'Activados'], [0, 'Desactivados']] },
   { k: 'fov', label: 'CAMPO DE VISIÓN', opts: [[90, 'Normal'], [105, 'Amplio'], [120, 'Muy amplio']] },
   { k: 'quality', label: 'CALIDAD GRÁFICA', opts: [['auto', 'Automática'], ['alta', 'Alta'], ['baja', 'Baja']] },

@@ -262,6 +262,11 @@ function activateTurbo(b) {
   if (b.human) { Sound.turbo(); vibrate(40); }
 }
 
+// ¿Esta moto usa ahora el giro clásico 90°? (En las espirales siempre se gira libre, si no no se podrían subir.)
+const classicTurn = b => cfg.turn === 'clasico' && !b.onSpiral;
+// Ordena un giro de 90° (dir = +1 derecha, -1 izquierda). Se pueden encadenar como mucho dos.
+function queueTurn(b, dir) { b.turnLeft = clamp(b.turnLeft + dir * Math.PI / 2, -Math.PI, Math.PI); }
+
 function moveBike(b, dt) {
   const bt = BIKES[b.bike];
   b.steer += (b.steerIn - b.steer) * Math.min(1, dt * (b.human ? 6 : 9));
@@ -275,7 +280,30 @@ function moveBike(b, dt) {
     else b.speed = Math.max(target, b.speed - (b.brake ? 40 : 8) * dt);
   }
   const maxOm = Math.min(2.6, A_LAT * bt.turn * (b.onSpiral ? 2.4 : 1) / Math.max(5, b.speed));   // en la espiral se gira más para poder seguirla
-  b.omega = b.steer * maxOm * (b.air ? 0.35 : 1);
+  // Derrape: en giros cerrados a alta velocidad la moto "patina" un poco (drift de 0 a 1).
+  const driftT = !b.air && b.speed > 38 && Math.abs(b.steer) > 0.65
+    ? clamp((Math.abs(b.steer) - 0.65) / 0.3, 0, 1) * clamp((b.speed - 38) / 15, 0, 1) : 0;
+  b.drift += (driftT - b.drift) * Math.min(1, dt * (driftT > b.drift ? 4 : 3));
+  if (classicTurn(b)) {
+    // Giro clásico 90°: la moto gira de golpe el ángulo pendiente (turnLeft), sin girar con el volante.
+    const rot = Math.sign(b.turnLeft) * Math.min(Math.abs(b.turnLeft), 18 * dt);
+    b.turnLeft -= rot; b.omega = rot / dt;
+  } else {
+    b.turnLeft = 0;
+    // Giro con peso: la velocidad de giro (omega) no cambia de golpe, se acerca poco a poco a la deseada.
+    const target = b.steer * maxOm * (b.air ? 0.35 : 1) * (1 + 0.15 * b.drift);
+    b.omega += (target - b.omega) * Math.min(1, dt * (b.onSpiral ? 14 : b.human ? 7 : 10));
+  }
+  if (b.drift > 0.05) b.speed = Math.max(0, b.speed - 5 * b.drift * dt);   // derrapar frena un poco
+  b.slip += (Math.sign(b.omega) * 0.38 * b.drift - b.slip) * Math.min(1, dt * 6);   // ángulo visual del derrape
+  if (b.drift > 0.4 && Math.random() < 0.35 * b.drift * (quality.low ? 0.4 : 1)) {
+    const me = onFoot(player) ? player.foot : player;
+    if (Math.abs(b.x - me.x) + Math.abs(b.z - me.z) < 160) {   // chispas solo si se ven
+      const r = rear(b), sd = -Math.sign(b.omega);
+      const c = Math.random() < 0.5 ? b.col : [1, 0.85, 0.5];
+      spark(r[0], r[2] + 0.1, r[1], -Math.sin(b.a) * sd * rand(3, 8) + rand(-2, 2), rand(1, 4), Math.cos(b.a) * sd * rand(3, 8) + rand(-2, 2), c);
+    }
+  }
   b.a = angWrap(b.a + b.omega * dt);
   b.x += Math.cos(b.a) * b.speed * dt;
   b.z += Math.sin(b.a) * b.speed * dt;
@@ -284,6 +312,7 @@ function moveBike(b, dt) {
     const sh = support(b.x, b.z, b.y);
     if (b.y <= sh) {
       const imp = -b.vy; b.y = sh; b.air = false; b.vy = 0; b.gvy = 0;
+      b.susV -= clamp(imp * 0.22, 0, 4.5);   // la suspensión se hunde al aterrizar
       if (imp > 5) {
         b.speed *= 1 - clamp((imp - 5) / 60, 0, 0.2);
         for (let i = 0; i < 10; i++) spark(b.x, b.y + 0.1, b.z, rand(-8, 8), rand(1, 5), rand(-8, 8), [1, 0.7, 0.3]);
@@ -303,14 +332,18 @@ function moveBike(b, dt) {
   }
   b.wallT -= dt;
   b.yaw += angWrap(-b.a - b.yaw) * Math.min(1, dt * 18);
-  const lean = clamp(Math.atan2(b.speed * b.omega, 40), -0.75, 0.75);
-  b.roll += (lean - b.roll) * Math.min(1, dt * 6);
+  const lean = clamp(Math.atan2(b.speed * b.omega, 40), -0.8, 0.8);   // inclinación en las curvas
+  b.roll += (lean - b.roll) * Math.min(1, dt * 5);
+  // Suspensión = muelle con amortiguador: vuelve a 0 rebotando un par de veces.
+  b.susV += (-170 * b.sus - 13 * b.susV) * dt;
+  b.sus = clamp(b.sus + b.susV * dt, -0.32, 0.18);
   const tp = clamp(Math.atan2(b.air ? b.vy : b.gvy, Math.max(5, b.speed)), -0.5, 0.5);
   b.pitch += (tp - b.pitch) * Math.min(1, dt * 10);
   b.spin += b.speed * dt / (0.26 * BIKE_S);
   if (b.immune <= 0) {
     const r = rear(b), lp = b.trail[b.trail.length - 1];
-    if (!lp || Math.hypot(r[0] - lp[0], r[1] - lp[1]) >= SAMPLE || Math.abs(r[2] - lp[2]) > 0.5) b.trail.push(r);
+    const corner = Math.abs(b.omega) > 6 && (!lp || Math.hypot(r[0] - lp[0], r[1] - lp[1]) >= 0.4);   // esquina nítida en el giro clásico
+    if (!lp || Math.hypot(r[0] - lp[0], r[1] - lp[1]) >= SAMPLE || Math.abs(r[2] - lp[2]) > 0.5 || corner) b.trail.push(r);
   }
 }
 

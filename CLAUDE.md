@@ -53,6 +53,19 @@ Motor eléctrico de ciencia ficción (sin osciladores sawtooth/square de "gasoli
 y en `toMenu`. En `loop()`, el motor solo se actualiza si `state === 'play'` *después* de
 comprobar el fin de partida.
 
+## Manejo (motos.js → moveBike)
+- Giro con peso: `b.omega` se acerca poco a poco al giro deseado; inclinación `b.roll`.
+- Derrape: `b.drift` (0..1) en giros cerrados a alta velocidad → chispas, frena un poco,
+  `b.slip` gira la moto solo visualmente (no afecta a la estela).
+- Suspensión: muelle `b.sus`/`b.susV`; se hunde al aterrizar (solo carrocería y piloto).
+- Giro clásico 90° (`cfg.turn === 'clasico'`): `queueTurn(b, ±1)` suma ±90° a `b.turnLeft`;
+  en espirales se gira libre (`classicTurn(b)`). Los campos nuevos se inician en `placeBike`.
+
+## IA (ia.js)
+`DIFF[x].cut` = probabilidad de que un rival "cace" al jugador (`b.hunt`): si va a su lado o
+delante apunta por delante de él para cortarle el paso. `aiTurbo` usa turbo al cazar y en
+rectas despejadas. `aiThinkClassic` para el giro de 90° (recto / izquierda / derecha).
+
 ## Pruebas
 `window.__ml` (al final de main.js) expone ganchos para probar desde la consola:
 `__ml.state`, `__ml.matchT = 1` (terminar pronto), `__ml.tick(n)` (avanzar n cuadros),

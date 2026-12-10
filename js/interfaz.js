@@ -311,6 +311,7 @@ const keys = { left: false, right: false, brake: false };
 let brakeHeld = false, steerPtr = null, btnL = false, btnR = false;
 const playing = () => (state === 'play' || state === 'countdown') && (player.alive || onFoot(player));
 
+let lastTurnDir = 0;   // última dirección pulsada (para detectar pulsaciones nuevas en el giro clásico)
 function controlPlayer() {
   let s = 0;
   if (keys.left || keys.right) s = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -319,7 +320,16 @@ function controlPlayer() {
     const dx = steerPtr.x - steerPtr.x0;
     s = steerPtr.moved ? clamp(dx / 80, -1, 1) : (steerPtr.x0 < window.innerWidth / 2 ? -0.7 : 0.7);
   }
-  player.steerIn = s;
+  if (player.alive && classicTurn(player)) {
+    // Giro clásico: cada nueva pulsación (o deslizamiento) = un giro de 90°. Mantener pulsado no gira más.
+    const dir = s > 0.5 ? 1 : s < -0.5 ? -1 : 0;
+    if (dir && dir !== lastTurnDir) {
+      queueTurn(player, dir);
+      if (steerPtr && steerPtr.moved) { steerPtr.x0 = steerPtr.x; }   // permite encadenar otro deslizamiento sin soltar
+    }
+    lastTurnDir = dir;
+    player.steerIn = 0;
+  } else player.steerIn = s;
   const was = player.brake;
   player.brake = keys.brake || brakeHeld;
   if (player.alive && player.brake && !was && player.speed > 25 && !player.air) Sound.screech();

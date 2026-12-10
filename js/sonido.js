@@ -284,10 +284,10 @@ let zapCd = 0, wasHardTurn = false;
 function updateEngineSounds(dt) {
   Sound.setSpeed(player.alive ? player.speed / 45 : 0.5);
   Sound.setEngine(player.alive);
-  // Chirrido eléctrico al empezar un giro fuerte a alta velocidad.
+  // Chirrido eléctrico al empezar a derrapar, o al hacer un giro clásico de 90° a alta velocidad.
   zapCd = Math.max(0, zapCd - dt);
-  const hard = player.alive && !player.air && player.speed > 35 && Math.abs(player.steer) > 0.75;
-  if (hard && !wasHardTurn && zapCd <= 0) { Sound.zap(clamp((Math.abs(player.steer) - 0.75) * 4, 0.3, 1)); zapCd = 0.6; }
+  const hard = player.alive && !player.air && (player.drift > 0.45 || (player.speed > 35 && Math.abs(player.turnLeft) > 0.5));
+  if (hard && !wasHardTurn && zapCd <= 0) { Sound.zap(clamp(Math.max(player.drift, Math.abs(player.turnLeft) / 1.6), 0.3, 1)); zapCd = 0.35; }
   wasHardTurn = hard;
   // Las 3 motos rivales vivas más cercanas (a menos de 200 m) suenan en 3D.
   const me = onFoot(player) ? player.foot : player;

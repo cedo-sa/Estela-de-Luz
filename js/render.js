@@ -782,7 +782,7 @@ function mainCam(dt, aspect) {
   camBoost += ((p.turboT > 0 ? 1 : 0) - camBoost) * Math.min(1, dt * 4);
   const vf = vfOf(cfg.fov + spK * 12 + camBoost * 10);
   camYaw += angWrap(visA(p) - camYaw) * Math.min(1, dt * 7);
-  camY += (p.y - camY) * Math.min(1, dt * (p.air ? 6 : 10));
+  camY += (p.y + p.sus * 0.6 - camY) * Math.min(1, dt * (p.air ? 6 : 10));   // la cámara acompaña la suspensión
   camRoll += (p.roll * 0.3 - camRoll) * Math.min(1, dt * 5);
   camShake = Math.max(0, camShake - dt * 2.5);
   const back = 5.4 + spK * 1.0 + camBoost * 0.8, fx = Math.cos(camYaw), fz = Math.sin(camYaw);
@@ -858,12 +858,13 @@ function drawPart(vao, M, col) {
   gl.uniform3fv(U.uTint, col);
   drawS(vao, 3);
 }
-function drawBikeModel(b, x, y, z, yaw, pitch, roll, spin, noRider) {
+// sus = hundimiento de la suspensión (negativo = comprimida): baja carrocería y piloto, no las ruedas.
+function drawBikeModel(b, x, y, z, yaw, pitch, roll, spin, noRider, sus = 0) {
   const M = modelMat(x, y, z, yaw, pitch, roll, BIKE_S);
-  drawPart(bodyVAO(b), mul(M, Tm(0, BODY_PIV, 0)), b.col);
+  drawPart(bodyVAO(b), mul(M, Tm(0, BODY_PIV + sus / BIKE_S, 0)), b.col);
   drawPart(wheelVAO(b, true), mul(M, mul(Tm(0.54, 0.26, 0), RzM(-spin))), b.col);
   drawPart(wheelVAO(b, false), mul(M, mul(Tm(-0.52, 0.26, 0), RzM(-spin))), b.col);
-  if (!noRider) drawPart(riderVAO(b), mul(M, Tm(0, RIDER_PIV, 0)), b.col);
+  if (!noRider) drawPart(riderVAO(b), mul(M, Tm(0, RIDER_PIV + sus * 1.2 / BIKE_S, 0)), b.col);
 }
 function drawWalker(b, x, y, z, a, swing, armsUp) {
   const P = walkerVAO(b), M = modelMat(x, y, z, -a, 0, 0, 1);
@@ -886,7 +887,7 @@ function drawActors() {
       }
       if (!b.alive) continue;
       if (b.immune > 0 && Math.floor(time * 10) % 2 === 0) continue;
-      drawBikeModel(b, b.x, b.y, b.z, b.yaw, b.pitch, b.roll, b.spin);
+      drawBikeModel(b, b.x, b.y, b.z, b.yaw - b.slip, b.pitch, b.roll, b.spin, false, b.sus);   // slip = giro visual del derrape
     }
     for (const L of loose) drawBikeModel(L.owner, L.x, L.y, L.z, L.yaw, L.pitch, L.roll, L.spin, true);
     for (const p of pieces) {

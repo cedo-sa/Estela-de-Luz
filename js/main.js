@@ -55,6 +55,7 @@ function placeBike(b, x, z, a, y) {
     x, z, a, y, yaw: -a, pitch: 0, roll: 0, spin: 0, speed: 0, steer: 0, steerIn: 0, omega: 0, brake: false,
     trail: [], alive: true, immune: 0, air: false, vy: 0, gvy: 0, energy: 1, turboT: 0, foot: null,
     think: Math.random() * 0.08, errT: 0, wallT: 0, phase: 'ride', deadT: 0, goal: null, goalT: 0, px: x, pz: z,
+    drift: 0, slip: 0, sus: 0, susV: 0, turnLeft: 0, lastTurn: -99, hunt: false, huntT: 0,
   });
 }
 
