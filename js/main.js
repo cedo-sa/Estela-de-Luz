@@ -9,7 +9,8 @@ let prevState = 'menu';
 let last = 0, cd = 0, lastCdNum = 0, time = 0, matchT = 180, matchDur = 180, lastSec = 999, overAt = 0;
 let particles = [], ghosts = [], pieces = [], rings = [], loose = [], ringSched = null, podium = [], fwT = 0;
 // low = resolución reducida; fx = nivel de efectos del escenario (2 todo, 1 reducido, 0 mínimo).
-const quality = { low: cfg.quality === 'baja', fx: cfg.quality === 'baja' ? 0 : 2, ema: 16, slowT: 0, fastT: 0, lockT: 0 };
+// En 'auto' empieza con efectos reducidos (fx 1) y sube a 2 si el equipo va fluido: así no arranca a tirones.
+const quality = { low: cfg.quality === 'baja', fx: cfg.quality === 'baja' ? 0 : cfg.quality === 'auto' ? 1 : 2, ema: 16, slowT: 0, fastT: 0, lockT: 0 };
 let frameN = 0, hitFlash = 0, excite = 0;
 let bikes = [];
 const player = PILOTS[0];
@@ -35,7 +36,8 @@ const elapsed = () => matchDur - matchT;
 const cruise = () => SPEED0 + (SPEED_MAX - SPEED0) * clamp(elapsed() / matchDur, 0, 1);
 const emitting = b => b.alive && b.immune <= 0;
 const visA = b => -b.yaw;
-const rear = b => { const a = visA(b); return [b.x - Math.cos(a) * 0.52 * BIKE_S, b.z - Math.sin(a) * 0.52 * BIKE_S, b.y, b.roll]; };
+// La estela sale de la rueda trasera tal como se dibuja (incluye el giro visual del derrape, b.slip).
+const rear = b => { const a = visA(b) + (b.slip || 0); return [b.x - Math.cos(a) * 0.52 * BIKE_S, b.z - Math.sin(a) * 0.52 * BIKE_S, b.y, b.roll]; };
 const onFoot = b => b.phase === 'foot' && b.foot;
 const levelOf = y => (y > H - 3 ? 1 : 0);
 function levelName(b) {
@@ -80,6 +82,9 @@ function setupMatch() {
     ringSched = { act, announced: false, next: act + 3, prepped: false, prev: [null, null], prevL: [-1, -1], sel: [null, null] };
   } else ringSched = null;
   camYaw = player.a; camY = player.y;
+  // Construye ya los modelos 3D de todos (moto, ruedas, piloto, piloto a pie) para que no se
+  // creen de golpe en los primeros segundos de la carrera (eso daba tirones al empezar).
+  for (const b of bikes) { bodyVAO(b); wheelVAO(b, true); wheelVAO(b, false); riderVAO(b); walkerVAO(b); }
   updateBoard(true);
 }
 
@@ -129,13 +134,13 @@ function loop(ts) {
   hitFlash = Math.max(0, hitFlash - dt * 1.5);
   excite = Math.max(0, excite - dt * 0.35);
   quality.ema = quality.ema * 0.95 + dtMs * 0.05;
-  // Calidad automática: si va lento (< ~33 FPS durante 2.5 s) baja primero los efectos y, al final,
-  // la resolución. Si va fluido (> ~52 FPS durante 6 s) devuelve los efectos poco a poco.
+  // Calidad automática: si va lento (< ~33 FPS durante 1.5 s) baja primero los efectos y, al final,
+  // la resolución. Si va fluido (> ~52 FPS durante 4 s) devuelve los efectos poco a poco.
   if (cfg.quality === 'auto' && state === 'play') {
     quality.lockT = Math.max(0, quality.lockT - dt);
     if (quality.ema > 30) {
       quality.fastT = 0; quality.slowT += dt;
-      if (quality.slowT > 2.5) {
+      if (quality.slowT > 1.5) {
         quality.slowT = 0; quality.lockT = 20;   // durante 20 s no vuelve a subir (evita subir y bajar sin parar)
         if (quality.fx > 0) quality.fx--;
         else if (!quality.low) { quality.low = true; resize(); }
@@ -144,7 +149,7 @@ function loop(ts) {
       quality.slowT = 0;
       if (quality.ema < 19 && !quality.low && quality.fx < 2 && quality.lockT <= 0) {
         quality.fastT += dt;
-        if (quality.fastT > 6) { quality.fastT = 0; quality.fx++; quality.lockT = 20; }
+        if (quality.fastT > 4) { quality.fastT = 0; quality.fx++; quality.lockT = 20; }
       } else quality.fastT = 0;
     }
   }

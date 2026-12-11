@@ -204,7 +204,7 @@ void main(){
       float rimA = smoothstep(-0.05, 0.0, dd) * sil;
       col = mix(base, pc + rimc * rimA * 0.6 + vec3(0.25, 0.3, 0.6) * wave * 0.25, sil);
       // banderas y carteles: los sostiene la persona de esta celda o la de abajo/izquierda (sobresalen de su celda)
-      if (uFx > 0.5) {
+      if (uFx > 0.5 && lod < 0.5) {   // solo de cerca, donde se distinguen (ahorra trabajo a la tarjeta gráfica)
         for (int k = 0; k < 4; k++) {
           vec2 o2 = vec2(float(k % 2), float(k / 2));
           vec2 hid = id - o2;

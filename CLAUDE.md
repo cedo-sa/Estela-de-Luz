@@ -57,7 +57,8 @@ comprobar el fin de partida.
 ## Manejo (motos.js → moveBike)
 - Giro con peso: `b.omega` se acerca poco a poco al giro deseado; inclinación `b.roll`.
 - Derrape: `b.drift` (0..1) en giros cerrados a alta velocidad → chispas, frena un poco,
-  `b.slip` gira la moto solo visualmente (no afecta a la estela).
+  `b.slip` gira la moto solo visualmente; `rear(b)` (main.js) lo incluye para que la estela
+  salga siempre de la rueda trasera que se ve. El giro del jugador responde rápido (omega ×16).
 - Suspensión: muelle `b.sus`/`b.susV`; se hunde al aterrizar (solo carrocería y piloto).
 - Giro clásico 90° (`cfg.turn === 'clasico'`): `queueTurn(b, ±1)` suma ±90° a `b.turnLeft`;
   en espirales se gira libre (`classicTurn(b)`). Los campos nuevos se inician en `placeBike`.
@@ -75,7 +76,7 @@ rectas despejadas. `aiThinkClassic` para el giro de 90° (recto / izquierda / de
   eliminaciones (pulso rosa en el piso, `killT`); `setStageUniforms()` y `drawStageFx()`
   (haces `uMode 16`, motas de luz flotantes `uMode 17`, se colocan en el vertex shader).
 - Piso: pulso de luz desde el centro y círculos de los reflectores. Torre: `uMode == 9`.
-- Calidad: `quality.fx` (2 todo, 1 reducido, 0 mínimo). En "Automática", si va lento baja
+- Calidad: `quality.fx` (2 todo, 1 reducido, 0 mínimo). "Automática" empieza en 1; si va lento baja
   primero `fx` y al final la resolución (`quality.low`); si va fluido, sube `fx` poco a poco.
 
 ## Pruebas
@@ -86,3 +87,9 @@ rectas despejadas. `aiThinkClassic` para el giro de 90° (recto / izquierda / de
 ## Forma de trabajar con el usuario
 Principiante: explicar en español sencillo. Trabajar por fases, parar al final de cada una
 y hacer commit (mensaje en español) cuando el usuario confirme que funciona.
+
+## Modelos (motos.js)
+Moto: `buildBody` (se ensancha con `widen(g, 1.25)`), `buildWheel` (llantas deportivas anchas con
+perfil redondeado; medio ancho `TIRE_HW_F` / `TIRE_HW_R`: si se cambian, revisar que horquilla,
+basculante y escape no las atraviesen). Piloto: `buildRider` (sentado) y `buildWalker` (a pie).
+`setupMatch` construye todos los modelos antes de empezar para evitar tirones.

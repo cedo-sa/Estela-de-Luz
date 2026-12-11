@@ -8,15 +8,24 @@ const SUIT = [0.11, 0.12, 0.16], ARMOR = [0.22, 0.23, 0.29], VISOR = [0.03, 0.03
 function buildBody(c, type) {
   const g = new Geo(30000);
   const dark = [0.1, 0.11, 0.14], metal = [0.55, 0.58, 0.65], body = c.map(v => v * 0.9), glass = [0.1, 0.16, 0.26];
-  g.beam([-0.52, 0.26, 0.09], [-0.06, 0.34, 0.07], 0.06, metal);
-  g.beam([-0.52, 0.26, -0.09], [-0.06, 0.34, -0.07], 0.06, metal);
+  // Basculante doble y ancho (deja sitio a la llanta trasera ancha)
+  for (const s of [-1, 1]) {
+    g.beam([-0.52, 0.26, s * 0.14], [-0.22, 0.31, s * 0.14], 0.07, metal);
+    g.beam([-0.22, 0.31, s * 0.14], [-0.06, 0.34, s * 0.08], 0.07, metal);
+  }
   g.mbox(-0.18, 0.16, -0.13, 0.22, 0.46, 0.13, dark);
   g.mbox(-0.1, 0.25, -0.136, 0.15, 0.275, 0.136, c, 1);
   g.beam([0.36, 0.72, 0], [-0.05, 0.42, 0], 0.08, dark);
-  g.beam([0.06, 0.22, 0.15], [-0.62, 0.42, 0.16], 0.07, metal);
-  g.mbox(-0.68, 0.39, 0.12, -0.6, 0.45, 0.2, c, 1);
-  for (const s of [-1, 1]) g.beam([0.54, 0.26, s * 0.075], [0.41, 0.73, s * 0.085], 0.045, metal);
-  g.taper(0.38, 0.72, 0.49, 0.54, 0.45, 0.5, 0.065, 0.05, body);
+  // Escape grueso con silenciador y salida de luz
+  g.beam([0.06, 0.22, 0.15], [-0.3, 0.34, 0.17], 0.08, metal);
+  g.tube([-0.28, 0.33, 0.17], [-0.68, 0.45, 0.17], 0.062, 0.05, 14, metal);
+  g.ellip([-0.68, 0.45, 0.17], 0.02, 0.05, 0.05, c, 1);
+  for (const s of [-1, 1]) {   // horquilla invertida gruesa, separada para la llanta delantera ancha
+    g.beam([0.54, 0.26, s * 0.1], [0.41, 0.73, s * 0.1], 0.055, metal);
+    g.beam([0.5, 0.41, s * 0.1], [0.41, 0.73, s * 0.1], 0.068, [0.2, 0.21, 0.25]);
+  }
+  g.taper(-0.74, -0.34, 0.555, 0.585, 0.56, 0.6, 0.11, 0.11, dark);   // guardabarros trasero sobre la llanta
+  g.taper(0.38, 0.72, 0.53, 0.57, 0.5, 0.53, 0.08, 0.07, body);   // guardabarros delantero
   if (type === 2) {
     g.taper(-0.08, 0.34, 0.5, 0.7, 0.52, 0.76, 0.13, 0.16, body);
     for (const s of [-1, 1]) {
@@ -44,24 +53,52 @@ function buildBody(c, type) {
     g.beam([0.34, 0.5, s * 0.16], [0.62, 0.56, s * 0.075], 0.02, c, 1);
     g.beam([-0.4, 0.62, s * 0.115], [tail + 0.02, 0.71, s * 0.055], 0.018, c, 1);
   }
+  widen(g, 1.25);   // carrocería más ancha y robusta
   g.shift(0, -BODY_PIV, 0);
   return staticVAO(g);
 }
+// Medio ancho de las llantas (deportivas, anchas, de pista). La trasera es mucho más ancha.
+const TIRE_HW_F = 0.08, TIRE_HW_R = 0.125;
 function buildWheel(c, front) {
-  const g = new Geo(20000), w = front ? 0.11 : 0.14;
-  g.cyl(0, 0, -w / 2, w / 2, 0.26, 28, [0.05, 0.05, 0.06]);
+  const g = new Geo(40000);
+  const R = front ? 0.255 : 0.27, hw = front ? TIRE_HW_F : TIRE_HW_R;   // radio y medio ancho de la llanta
+  const shR = hw * 0.6, side = R - shR, rimR = side - 0.012;            // hombro redondeado, flanco y aro
+  const tire = [0.045, 0.045, 0.055], metal = [0.6, 0.62, 0.7], rimC = [0.08, 0.08, 0.1];
+  // Banda de rodadura: centro plano y hombros redondeados (como una llanta de pista), hecha con aros cónicos.
+  const rad = z => { const e = Math.abs(z) - (hw - shR); return e <= 0 ? R : side + Math.sqrt(Math.max(0, shR * shR - e * e)); };
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const z0 = -hw + 2 * hw * i / N, z1 = -hw + 2 * hw * (i + 1) / N;
+    g.tube([0, 0, z0], [0, 0, z1], rad(z0), rad(z1), 32, tire);
+  }
+  g.tube([0, 0, -0.007], [0, 0, 0.007], R + 0.002, R + 0.002, 32, c, 0.5);   // línea de luz en el centro
+  const face = hw * 0.55;                                                     // la cara del aro va un poco hundida
   for (const s of [-1, 1]) {
-    const z = s * (w / 2 + 0.004);
-    g.ring(0, 0, z, 0.18, 0.245, 28, c, 1, s);
-    g.ring(0, 0, z, 0.05, 0.18, 14, [0.06, 0.06, 0.08], 0, s);
-    for (let k = 0; k < 5; k++) {
-      const a = k / 5 * Math.PI * 2;
-      g.beam([Math.cos(a) * 0.05, Math.sin(a) * 0.05, z + s * 0.006], [Math.cos(a + 0.25) * 0.18, Math.sin(a + 0.25) * 0.18, z + s * 0.006], 0.028, [0.6, 0.62, 0.7]);
+    const z = s * hw;
+    g.ring(0, 0, z, rimR, side, 32, tire, 0, s);                             // flanco
+    g.ring(0, 0, z + s * 0.002, side - 0.03, side - 0.012, 32, c, 1, s);     // franja de neón en el flanco
+    g.ring(0, 0, z + s * 0.003, rimR - 0.012, rimR, 32, c, 0.8, s);          // borde del aro
+    g.tube([0, 0, s * face], [0, 0, z], rimR - 0.006, rimR - 0.006, 28, rimC);   // interior del aro
+    g.ring(0, 0, s * face, 0.05, rimR, 20, rimC, 0, s);
+    for (let k = 0; k < 3; k++) for (const d of [-0.2, 0.2]) {               // 3 radios dobles (estilo deportivo)
+      const a = k / 3 * Math.PI * 2 + d;
+      g.beam([Math.cos(a - d) * 0.05, Math.sin(a - d) * 0.05, s * (face + 0.006)], [Math.cos(a) * (rimR - 0.01), Math.sin(a) * (rimR - 0.01), s * (face + 0.006)], 0.026, metal);
+    }
+    if (front || s > 0) {                                                     // disco de freno (2 delante, 1 detrás)
+      g.ring(0, 0, s * (face + 0.016), 0.085, 0.15, 24, [0.5, 0.52, 0.58], 0, s);
+      g.ring(0, 0, s * (face + 0.017), 0.14, 0.15, 24, c, 0.6, s);
     }
   }
-  if (front) g.ring(0, 0, w / 2 + 0.03, 0.1, 0.16, 18, [0.7, 0.72, 0.78], 0, 1);
-  g.cyl(0, 0, -w / 2 - 0.03, w / 2 + 0.03, 0.045, 10, [0.55, 0.58, 0.65]);
+  g.cyl(0, 0, -hw - 0.04, hw + 0.04, 0.042, 10, metal);   // eje
   return staticVAO(g);
+}
+// Ensancha un modelo en Z (a lo ancho) para que se vea más robusto.
+function widen(g, s) {
+  for (let i = 0; i < g.n; i += FLOATS) {
+    g.a[i + 2] *= s;
+    const nx = g.a[i + 10], ny = g.a[i + 11], nz = g.a[i + 12] / s, l = Math.hypot(nx, ny, nz) || 1;
+    g.a[i + 10] = nx / l; g.a[i + 11] = ny / l; g.a[i + 12] = nz / l;
+  }
 }
 function helmet(g, o, c, ch, hc) {
   const P = (dx, dy, dz) => [o[0] + dx, o[1] + dy, o[2] + dz];
@@ -88,25 +125,38 @@ function buildRider(c, ch) {
   const hc = ch.hc || c.map(v => v * 0.55 + 0.15);
   const off = (p, d) => [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
   for (const s of [-1, 1]) {
-    const hip = [-0.2, 0.72, s * 0.09 * k], knee = [0.14, 0.6, s * 0.17 * k], ankle = [0.0, 0.37, s * 0.15];
-    g.tube(hip, knee, 0.075 * k, 0.058 * k, 12, SUIT);
-    g.ellip(knee, 0.07 * k, 0.06 * k, 0.06 * k, ARMOR);
-    g.tube(knee, ankle, 0.056 * k, 0.042, 12, SUIT);
-    g.ellip([0.04, 0.34, s * 0.15], 0.095, 0.05, 0.045, ARMOR);
-    g.tube(off(hip, [0.02, 0.05, s * 0.05 * k]), off(knee, [0, 0.05, s * 0.045 * k]), 0.011, 0.011, 5, c, 1);
-    const sh = [0.12, 0.98, s * 0.14 * k], el = [0.27, 0.86, s * 0.2 * k], hand = [0.4, 0.785, s * 0.19];
-    g.ellip(sh, 0.085 * k, 0.07 * k, 0.085 * k, ARMOR);
-    g.tube(sh, el, 0.05 * k, 0.044 * k, 12, SUIT);
-    g.ball(el, 0.045 * k, SUIT);
-    g.tube(el, hand, 0.044 * k, 0.036, 12, SUIT);
-    g.ellip(hand, 0.048, 0.036, 0.042, ARMOR);
-    g.tube(off(sh, [0, 0.045 * k, s * 0.02]), off(el, [0, 0.04 * k, s * 0.02]), 0.01, 0.01, 5, c, 1);
+    // Piernas: abrazan el depósito (más abiertas porque la moto es más ancha)
+    const hip = [-0.2, 0.72, s * 0.1 * k], knee = [0.14, 0.6, s * 0.21 * k], ankle = [0.0, 0.37, s * 0.18];
+    g.tube(hip, knee, 0.082 * k, 0.06 * k, 12, SUIT);                                   // muslo
+    g.ellip(knee, 0.072 * k, 0.064 * k, 0.064 * k, ARMOR);                              // rodillera
+    g.ellip(off(knee, [0.0, -0.035, s * 0.055 * k]), 0.045, 0.028, 0.018, c, 1);        // deslizador de rodilla brillante
+    g.tube(knee, ankle, 0.06 * k, 0.044, 12, SUIT);                                     // pantorrilla
+    g.ellip(off(knee, [0.035, -0.12, 0]), 0.035, 0.08, 0.05 * k, ARMOR);                // protector de espinilla
+    g.tube(off(ankle, [0, -0.01, 0]), off(ankle, [-0.02, 0.12, 0]), 0.052, 0.05, 10, ARMOR);   // caña de la bota
+    g.ellip([0.05, 0.34, s * 0.18], 0.1, 0.052, 0.05, ARMOR);                           // pie
+    g.ellip([0.13, 0.335, s * 0.18], 0.032, 0.022, 0.03, c, 1);                         // puntera brillante
+    g.tube(off(hip, [0.02, 0.055, s * 0.05 * k]), off(knee, [0, 0.055, s * 0.05 * k]), 0.011, 0.011, 5, c, 1);
+    // Brazos: hombrera, codera, antebrazo y guante con nudillera
+    const sh = [0.12, 0.98, s * 0.15 * k], el = [0.28, 0.86, s * 0.22 * k], hand = [0.4, 0.785, s * 0.245];
+    g.ellip(sh, 0.092 * k, 0.076 * k, 0.092 * k, ARMOR);
+    g.tube(sh, el, 0.054 * k, 0.046 * k, 12, SUIT);
+    g.ellip(off(el, [0.0, 0.01, s * 0.01]), 0.05 * k, 0.05 * k, 0.05 * k, ARMOR);      // codera
+    g.tube(el, hand, 0.047 * k, 0.036, 12, SUIT);
+    g.tube(off(hand, [-0.075, 0.035, 0]), off(hand, [-0.02, 0.01, 0]), 0.046, 0.044, 10, ARMOR);   // puño del guante
+    g.ellip(hand, 0.055, 0.04, 0.048, ARMOR);
+    g.ellip(off(hand, [0.02, 0.028, 0]), 0.032, 0.014, 0.038, c, 1);                    // nudillera
+    g.tube(off(sh, [0, 0.05 * k, s * 0.02]), off(el, [0, 0.045 * k, s * 0.02]), 0.01, 0.01, 5, c, 1);
   }
-  g.ellip([-0.17, 0.75, 0], 0.13, 0.1, 0.14 * k, SUIT);
-  g.tube([-0.16, 0.77, 0], [0.1, 0.96, 0], 0.13 * k, 0.15 * k, 16, SUIT);
-  g.ellip([0.08, 0.94, 0], 0.16 * k, 0.12 * k, 0.17 * k, SUIT);
-  g.ellip([0.02, 0.92, 0], 0.13 * k, 0.11 * k, 0.12 * k, ARMOR);
-  g.tube([-0.25, 0.86, 0], [0.02, 1.08, 0], 0.016, 0.016, 6, c, 1);
+  // Cadera, cintura estrecha y pecho ancho (inclinado hacia delante)
+  g.ellip([-0.17, 0.75, 0], 0.14, 0.1, 0.15 * k, SUIT);
+  g.tube([-0.16, 0.77, 0], [-0.02, 0.87, 0], 0.12 * k, 0.125 * k, 16, SUIT);           // abdomen
+  g.tube([-0.155, 0.775, 0], [-0.125, 0.795, 0], 0.128 * k, 0.128 * k, 16, c, 0.7);   // cinturón de luz
+  g.tube([-0.02, 0.87, 0], [0.1, 0.96, 0], 0.125 * k, 0.16 * k, 16, SUIT);             // pecho
+  g.ellip([0.08, 0.94, 0], 0.16 * k, 0.12 * k, 0.18 * k, SUIT);
+  g.ellip([0.03, 0.88, 0], 0.13 * k, 0.1 * k, 0.13 * k, ARMOR);                         // peto
+  g.ellip([-0.03, 1.04, 0], 0.14, 0.065, 0.085 * k, ARMOR);                             // joroba aerodinámica en la espalda
+  g.tube([-0.25, 0.86, 0], [-0.13, 1.03, 0], 0.016, 0.016, 6, c, 1);                    // línea de luz por la columna
+  g.tube([-0.13, 1.03, 0], [0.07, 1.1, 0], 0.016, 0.016, 6, c, 1);
   g.tube([0.15, 1.0, 0], [0.21, 1.05, 0], 0.05, 0.05, 10, SUIT);
   helmet(g, [0.25, 1.09, 0], c, ch, hc);
   g.shift(0, -RIDER_PIV, 0);
@@ -122,6 +172,9 @@ function buildWalker(c, ch) {   // piloto de pie (1,8 m), con piernas y brazos a
   gt.tube([0.17, 1.02, 0.08], [0.15, 1.36, 0.12], 0.012, 0.012, 5, c, 1);
   gt.tube([0.17, 1.02, -0.08], [0.15, 1.36, -0.12], 0.012, 0.012, 5, c, 1);
   for (const s of [-1, 1]) gt.ellip([0.0, 1.42, s * 0.2 * k], 0.09 * k, 0.07 * k, 0.09 * k, ARMOR);
+  gt.tube([0, 0.985, 0], [0.002, 1.02, 0], 0.157 * k, 0.158 * k, 16, c, 0.7);         // cinturón de luz
+  gt.ellip([0.12, 1.15, 0], 0.05, 0.12, 0.11 * k, ARMOR);                               // placa del abdomen
+  gt.ellip([-0.15, 1.33, 0], 0.07, 0.13, 0.12 * k, ARMOR);                              // joroba aerodinámica
   gt.tube([0.02, 1.44, 0], [0.03, 1.56, 0], 0.055, 0.055, 10, SUIT);
   helmet(gt, [0.04, 1.66, 0], c, ch, hc);
   gl1.tube([0, 0, 0], [0.02, -0.44, 0], 0.078 * k, 0.06 * k, 12, SUIT);
@@ -129,11 +182,17 @@ function buildWalker(c, ch) {   // piloto de pie (1,8 m), con piernas y brazos a
   gl1.tube([0.02, -0.44, 0], [0, -0.86, 0], 0.056 * k, 0.045, 12, SUIT);
   gl1.ellip([0.06, -0.9, 0], 0.12, 0.05, 0.058, ARMOR);
   gl1.tube([0.07, -0.05, 0], [0.07, -0.4, 0], 0.01, 0.01, 5, c, 1);
+  gl1.ellip([0.09, -0.46, 0], 0.02, 0.04, 0.035, c, 1);                                 // deslizador de rodilla
+  gl1.tube([0.005, -0.7, 0], [0, -0.86, 0], 0.055, 0.052, 10, ARMOR);                   // caña de la bota
+  gl1.ellip([0.16, -0.9, 0], 0.03, 0.025, 0.04, c, 1);                                  // puntera brillante
   ga.tube([0, 0, 0], [0, -0.3, 0], 0.052 * k, 0.045 * k, 10, SUIT);
   ga.ball([0, -0.3, 0], 0.045 * k, SUIT);
   ga.tube([0, -0.3, 0], [0.04, -0.56, 0], 0.044 * k, 0.037, 10, SUIT);
   ga.ellip([0.05, -0.62, 0], 0.045, 0.055, 0.04, ARMOR);
   ga.tube([0.045, -0.02, 0], [0.045, -0.28, 0], 0.009, 0.009, 5, c, 1);
+  ga.ellip([-0.025, -0.3, 0], 0.04, 0.05, 0.048 * k, ARMOR);                            // codera
+  ga.tube([0.03, -0.46, 0], [0.045, -0.56, 0], 0.046, 0.044, 10, ARMOR);                // puño del guante
+  ga.ellip([0.075, -0.62, 0], 0.022, 0.032, 0.036, c, 1);                               // nudillera
   return { torso: staticVAO(gt), leg: staticVAO(gl1), arm: staticVAO(ga), k };
 }
 const vaoCache = {};
@@ -292,7 +351,7 @@ function moveBike(b, dt) {
     b.turnLeft = 0;
     // Giro con peso: la velocidad de giro (omega) no cambia de golpe, se acerca poco a poco a la deseada.
     const target = b.steer * maxOm * (b.air ? 0.35 : 1) * (1 + 0.15 * b.drift);
-    b.omega += (target - b.omega) * Math.min(1, dt * (b.onSpiral ? 14 : b.human ? 7 : 10));
+    b.omega += (target - b.omega) * Math.min(1, dt * (b.onSpiral ? 14 : b.human ? 16 : 10));   // jugador: respuesta rápida (el volante ya se suaviza con b.steer)
   }
   if (b.drift > 0.05) b.speed = Math.max(0, b.speed - 5 * b.drift * dt);   // derrapar frena un poco
   b.slip += (Math.sign(b.omega) * 0.38 * b.drift - b.slip) * Math.min(1, dt * 6);   // ángulo visual del derrape
