@@ -239,7 +239,11 @@ const Sound = (() => {
     bump() { if (ctx) { tone(95, now(), 0.18, 'sine', 0.35, sfx, 0, 50); noise(now(), 0.15, 0.25, 'bandpass', 3000, sfx, 1200, 3); } },
     thud(v = 1) { if (ctx) { tone(75, now(), 0.3, 'sine', 0.45 * v, sfx, 0, 38); noise(now(), 0.25, 0.25 * v, 'lowpass', 700, sfx); } },
     kill() { if (ctx) [79, 84, 91].forEach((n, i) => tone(mtof(n), now() + i * 0.06, 0.25, 'square', 0.09, sfx, 4000)); },
-    cheer(v = 1) { if (ctx) { noise(now(), 2.2, 0.2 * v, 'bandpass', 900, sfx, 1300, 0.7, 0.25); noise(now() + 0.1, 1.8, 0.1 * v, 'bandpass', 2400, sfx, 1800, 1.2, 0.2); } },
+    cheer(v = 1) {
+      if (!ctx) return;
+      noise(now(), 2.2, 0.2 * v, 'bandpass', 900, sfx, 1300, 0.7, 0.25); noise(now() + 0.1, 1.8, 0.1 * v, 'bandpass', 2400, sfx, 1800, 1.2, 0.2);
+      if (v > 0.7) for (let i = 0; i < 3; i++) tone(rand(1700, 2300), now() + 0.15 + i * 0.25 + Math.random() * 0.1, 0.35, 'sine', 0.035 * v, sfx, 0, rand(2400, 3000));   // silbidos del público
+    },
     // Turbo: barrido ascendente (tono base + octava) con eco, más un soplido suave.
     turbo() {
       if (!ctx) return;

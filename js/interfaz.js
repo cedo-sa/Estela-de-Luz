@@ -250,7 +250,7 @@ $('cfgRows').addEventListener('click', e => {
   const v = sch.opts.find(o => String(o[0]) === b.dataset.v)[0];
   cfg[k] = v; saveCfg(); renderCfg(); renderMenu();
   if (k === 'music') Sound.setMusic(!!v);
-  if (k === 'quality') { quality.low = v === 'baja'; resize(); }
+  if (k === 'quality') { quality.low = v === 'baja'; quality.fx = v === 'baja' ? 0 : 2; resize(); }
   if (k === 'ctrl') updateBoard(true);
   if (k === 'n' || k === 'dur' || k === 'rings') {
     if ((state === 'paused' ? prevState : state) === 'menu') setupMatch();

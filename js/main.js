@@ -8,7 +8,8 @@ let state = 'menu';
 let prevState = 'menu';
 let last = 0, cd = 0, lastCdNum = 0, time = 0, matchT = 180, matchDur = 180, lastSec = 999, overAt = 0;
 let particles = [], ghosts = [], pieces = [], rings = [], loose = [], ringSched = null, podium = [], fwT = 0;
-const quality = { low: cfg.quality === 'baja', ema: 16, slowT: 0 };
+// low = resolución reducida; fx = nivel de efectos del escenario (2 todo, 1 reducido, 0 mínimo).
+const quality = { low: cfg.quality === 'baja', fx: cfg.quality === 'baja' ? 0 : 2, ema: 16, slowT: 0, fastT: 0, lockT: 0 };
 let frameN = 0, hitFlash = 0, excite = 0;
 let bikes = [];
 const player = PILOTS[0];
@@ -128,8 +129,26 @@ function loop(ts) {
   hitFlash = Math.max(0, hitFlash - dt * 1.5);
   excite = Math.max(0, excite - dt * 0.35);
   quality.ema = quality.ema * 0.95 + dtMs * 0.05;
-  if (cfg.quality === 'auto' && !quality.low && quality.ema > 30 && state === 'play') { quality.slowT += dt; if (quality.slowT > 2.5) { quality.low = true; resize(); } }
-  else quality.slowT = 0;
+  // Calidad automática: si va lento (< ~33 FPS durante 2.5 s) baja primero los efectos y, al final,
+  // la resolución. Si va fluido (> ~52 FPS durante 6 s) devuelve los efectos poco a poco.
+  if (cfg.quality === 'auto' && state === 'play') {
+    quality.lockT = Math.max(0, quality.lockT - dt);
+    if (quality.ema > 30) {
+      quality.fastT = 0; quality.slowT += dt;
+      if (quality.slowT > 2.5) {
+        quality.slowT = 0; quality.lockT = 20;   // durante 20 s no vuelve a subir (evita subir y bajar sin parar)
+        if (quality.fx > 0) quality.fx--;
+        else if (!quality.low) { quality.low = true; resize(); }
+      }
+    } else {
+      quality.slowT = 0;
+      if (quality.ema < 19 && !quality.low && quality.fx < 2 && quality.lockT <= 0) {
+        quality.fastT += dt;
+        if (quality.fastT > 6) { quality.fastT = 0; quality.fx++; quality.lockT = 20; }
+      } else quality.fastT = 0;
+    }
+  }
+  updateStage(dt);   // reflectores, faros y pulso de eliminación (mundo.js)
 
   if (state === 'countdown') {
     cd -= dtMs;

@@ -13,8 +13,23 @@ if (!gl) {
 const VS = `#version 300 es
 in vec3 aPos; in vec3 aCol; in vec2 aUV; in vec2 aSize; in vec3 aNrm;
 uniform mat4 uVP; uniform mat4 uModel; uniform mat4 uMirror;
+uniform float uTime; uniform vec3 uCam; uniform float uMoteBox;
 out vec3 vCol; out vec2 vUV; out vec2 vSize; out vec3 vWorld; out vec3 vNrm; out float vClipY;
 void main(){
+  if (uMoteBox > 0.0) {
+    // Motas de luz flotantes: viven en una caja de uMoteBox m que sigue a la cámara (parecen infinitas).
+    float B = uMoteBox;
+    vec3 s = aPos;   // número aleatorio 0..1 por mota
+    vec3 p = s * vec3(B, 40.0, B) + vec3(sin(uTime * 0.13 + s.y * 40.0) * 6.0, uTime * (0.4 + s.x * 0.8), cos(uTime * 0.11 + s.z * 40.0) * 6.0);
+    vec2 c0 = uCam.xz - B * 0.5;
+    p.xz = c0 + mod(p.xz - c0, B);
+    p.y = mod(p.y, 40.0) + 0.5;
+    vec3 d = normalize(p - uCam), r = normalize(cross(d, vec3(0.0, 1.0, 0.0))), u = cross(r, d);
+    p += (r * (aUV.x - 0.5) + u * (aUV.y - 0.5)) * aSize.x;   // siempre de cara a la cámara
+    vCol = aCol; vUV = aUV; vSize = aSize; vWorld = p; vNrm = vec3(0.0, 1.0, 0.0); vClipY = p.y;
+    gl_Position = uVP * vec4(p, 1.0);
+    return;
+  }
   vec4 w = uModel * vec4(aPos, 1.0);
   vClipY = w.y;
   w = uMirror * w;
@@ -29,11 +44,22 @@ uniform int uMode; uniform vec3 uCam; uniform float uFog; uniform float uTime; u
 uniform float uDim; uniform float uAlpha; uniform float uClip; uniform float uExcite;
 uniform sampler2D uTex; uniform sampler2D uLabel;
 uniform int uHoleN; uniform vec4 uHA[24]; uniform vec2 uHB[24];
+uniform float uFx;                       // nivel de efectos: 2 = todo, 1 = reducido, 0 = mínimo
+uniform vec4 uSpot[6]; uniform vec3 uSpotC[6]; uniform int uSpotN;   // reflectores: x, z, radio, intensidad
+uniform float uKillT;                    // momento de la última eliminación (pulso rosa en el piso)
+uniform float uMoteBox;
 out vec4 o;
 const vec3 FOGC = vec3(0.03, 0.018, 0.06);
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float gridLine(float v, float w){ float d = abs(fract(v - 0.5) - 0.5) / max(fwidth(v), 1e-4); return 1.0 - min(d / w, 1.0); }
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+vec3 pal(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }   // color vivo a partir de un número
+// cuánto salta la persona del asiento id (más con la emoción y cuando pasa la ola)
+float jumpOf(vec2 id, float wave){
+  float h = hash(id);
+  float on = step(0.6 - 0.5 * uExcite, hash(id + 1.7));
+  return max(0.0, sin(uTime * (5.0 + h * 4.0 + uExcite * 3.0) + h * 40.0)) * (0.1 + 0.14 * uExcite) * on + wave * 0.2;
+}
 void main(){
   if (vClipY < uClip) discard;
   if (uHoleN > 0) {
@@ -74,6 +100,18 @@ void main(){
       float pulse = 0.7 + 0.3 * sin(uTime * 1.5 - r * 0.02);
       col = vec3(0.006, 0.01, 0.018) + vec3(0.05, 0.25, 0.35) * seam * 0.22 + vec3(0.0, 0.55, 0.75) * major * 0.2 + vec3(0.0, 0.6, 0.9) * lr * 0.2 * pulse;
       col += vec3(0.02, 0.04, 0.07) * fres;
+      // pulso de luz que sale del centro cada ~9 s, y otro rosa más fuerte tras cada eliminación
+      float rp = mod(uTime * 70.0, 620.0);
+      float ring = exp(-pow((r - rp) / 7.0, 2.0)) * (1.0 - rp / 620.0);
+      float kr = (uTime - uKillT) * 140.0;
+      float kring = exp(-pow((r - kr) / 10.0, 2.0)) * clamp(1.0 - kr / 600.0, 0.0, 1.0);
+      col += (vec3(0.0, 0.7, 1.0) * ring * 0.35 + vec3(1.0, 0.25, 0.8) * kring * 0.6) * (seam * 1.5 + major * 2.0 + 0.35);
+      // círculos de luz de los reflectores
+      for (int i = 0; i < 6; i++) {
+        if (i >= uSpotN) break;
+        float sd = length(p - uSpot[i].xy);
+        col += uSpotC[i] * (1.0 - smoothstep(uSpot[i].z * 0.55, uSpot[i].z, sd)) * uSpot[i].w * (0.18 + seam * 0.25 + major * 0.3);
+      }
       if (r > 500.5) col = vec3(0.005, 0.006, 0.012);
       alpha = uAlpha;
     } else {
@@ -91,7 +129,10 @@ void main(){
           + vec3(0.7, 0.35, 1.0) * major * 0.28 + vec3(0.2, 0.6, 1.0) * lr * 0.22 * pulse
           + vec3(0.12, 0.14, 0.28) * fres * above;
       col += vec3(0.05, 0.08, 0.15) * pow(max(0.0, sin((p.x + p.y) * 0.05 + uTime * 0.4)), 8.0) * fres;
-      alpha = clamp(0.2 + 0.62 * fres + seam * 0.3 + bevel * 0.2 + major * 0.35, 0.0, 0.9);
+      float rp2 = mod(uTime * 70.0 + 310.0, 620.0);   // el piso 2 también tiene su pulso (desfasado)
+      float ring2 = exp(-pow((r - rp2) / 8.0, 2.0)) * (1.0 - rp2 / 620.0);
+      col += vec3(0.6, 0.35, 1.0) * ring2 * (0.25 + seam * 0.8 + major);
+      alpha = clamp(0.2 + 0.62 * fres + seam * 0.3 + bevel * 0.2 + major * 0.35 + ring2 * 0.3, 0.0, 0.9);
     }
   } else if (uMode == 1) {   // estructuras con bordes de neón
     vec2 d = min(vUV, 1.0 - vUV) * vSize;
@@ -123,29 +164,83 @@ void main(){
     col += vec3(0.0, 0.7, 1.0) * bez * 0.7;
     fog *= 0.5;
   } else if (uMode == 6) {   // público en las gradas
-    vec2 q = vUV * vSize / vec2(0.85, 1.1);
+    vec2 q = vUV * vSize / vec2(0.85, 1.1);   // cada celda = un asiento de 0.85 x 1.1 m
     vec2 id = floor(q); vec2 f = fract(q);
     float h = hash(id);
     float px = length(fwidth(q));
+    float lod = smoothstep(0.25, 0.6, px);    // 0 = cerca (con detalle), 1 = lejos (solo bloques de color)
     float ang = atan(vWorld.z, vWorld.x);
-    float wave = smoothstep(0.85, 1.0, sin(ang * 4.0 - uTime * 1.6));
+    // la ola: una banda que da la vuelta a las tribunas (~9 s); con emoción aparecen más olas
+    float wave = max(smoothstep(0.82, 1.0, cos(ang - uTime * 0.7)), smoothstep(0.9, 1.0, cos(ang * 3.0 + uTime * 1.1)) * uExcite);
     vec3 base = vec3(0.02, 0.016, 0.04) + vec3(0.05, 0.03, 0.1) * step(0.9, f.y);
-    float jumpOn = step(0.6 - 0.45 * uExcite, hash(id + 1.7));
-    float jump = max(0.0, sin(uTime * (5.0 + h * 4.0) + h * 40.0)) * 0.12 * jumpOn + wave * 0.12;
-    vec2 pp = f - vec2(0.5, 0.08 + jump);
-    float head = length(pp - vec2(0.0, 0.7)) - 0.13;
-    vec2 bq = abs(pp - vec2(0.0, 0.33)) - vec2(0.13, 0.2);
-    float body = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0) - 0.06;
-    float up = step(0.62 - 0.5 * uExcite, hash(id + 4.2));
-    float sw = sin(uTime * 6.0 + h * 20.0) * 0.07;
-    vec2 hl = vec2(-0.28 + sw, 0.46 + 0.44 * up), hr = vec2(0.28 - sw, 0.46 + 0.44 * up);
-    float arm = min(sdSeg(pp, vec2(-0.17, 0.48), hl), sdSeg(pp, vec2(0.17, 0.48), hr)) - 0.045;
-    float dd = min(min(head, body), arm);
-    float sil = (1.0 - smoothstep(-0.02, 0.02, dd)) * step(0.12, h);
-    vec3 shirt = mix(vec3(0.07, 0.06, 0.11), mix(vec3(0.0, 0.55, 0.8), vec3(0.8, 0.1, 0.6), hash(id + 5.0)), 0.4 * hash(id + 8.0));
-    vec3 rimc = mix(vec3(0.0, 0.75, 1.0), vec3(1.0, 0.25, 0.8), hash(id + 2.0));
-    float rimA = smoothstep(-0.06, 0.0, dd) * sil;
-    col = mix(base, shirt + rimc * rimA * 0.7, sil);
+    col = base;
+    if (lod < 0.99) {
+      float hk0 = hash(id + 13.0);                   // > 0.9: sostiene bandera o cartel
+      vec2 pp = f - vec2(0.5, 0.06 + jumpOf(id, wave));
+      // cabeza (arriba pelo), cuello, torso con hombros
+      vec2 hc = pp - vec2(0.0, 0.7);
+      float head = length(hc * vec2(1.0, 0.92)) - 0.12;
+      float hair = step(0.02 + (hash(id + 6.0) - 0.5) * 0.06, hc.y);
+      float neck = sdSeg(pp, vec2(0.0, 0.52), vec2(0.0, 0.62)) - 0.04;
+      float tw = mix(0.1, 0.17, smoothstep(0.1, 0.5, pp.y));
+      vec2 bq = vec2(abs(pp.x) - tw, abs(pp.y - 0.33) - 0.2);
+      float body = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0) - 0.05;
+      // brazos hombro → codo → mano; arriba con emoción, con la ola o si sostiene algo
+      float up = max(max(step(0.62 - 0.55 * uExcite, hash(id + 4.2)), step(0.5, wave)), step(0.9, hk0));
+      float sw = sin(uTime * (6.0 + 4.0 * uExcite) + h * 20.0) * 0.08;
+      vec2 el = mix(vec2(-0.3, 0.3), vec2(-0.33 + sw * 0.5, 0.72), up), er = mix(vec2(0.3, 0.3), vec2(0.33 - sw * 0.5, 0.72), up);
+      vec2 hl = mix(vec2(-0.2, 0.18), vec2(-0.27 + sw, 0.97), up), hr = mix(vec2(0.2, 0.18), vec2(0.27 - sw, 0.97), up);
+      float arm = min(min(sdSeg(pp, vec2(-0.19, 0.5), el), sdSeg(pp, el, hl)), min(sdSeg(pp, vec2(0.19, 0.5), er), sdSeg(pp, er, hr))) - 0.04;
+      float hand = min(length(pp - hl), length(pp - hr)) - 0.05;
+      float dd = min(min(min(head, neck), body), min(arm, hand));
+      float sil = (1.0 - smoothstep(-0.015, 0.015, dd)) * step(0.1, h);   // ~10% de asientos vacíos
+      vec3 skin = mix(vec3(0.95, 0.75, 0.6), vec3(0.32, 0.2, 0.13), hash(id + 7.0)) * 0.42;
+      vec3 hairc = mix(vec3(0.04, 0.03, 0.03), vec3(0.45, 0.3, 0.12), step(0.8, hash(id + 9.0)));
+      vec3 shirt = mix(vec3(0.06, 0.05, 0.1), pal(hash(id + 5.0)), 0.2 + 0.35 * hash(id + 8.0));
+      vec3 pc = shirt;
+      if (min(neck, hand) < min(body, arm)) pc = skin;
+      if (head < 0.01) pc = mix(skin, hairc, hair);
+      vec3 rimc = mix(vec3(0.0, 0.75, 1.0), vec3(1.0, 0.25, 0.8), hash(id + 2.0));
+      float rimA = smoothstep(-0.05, 0.0, dd) * sil;
+      col = mix(base, pc + rimc * rimA * 0.6 + vec3(0.25, 0.3, 0.6) * wave * 0.25, sil);
+      // banderas y carteles: los sostiene la persona de esta celda o la de abajo/izquierda (sobresalen de su celda)
+      if (uFx > 0.5) {
+        for (int k = 0; k < 4; k++) {
+          vec2 o2 = vec2(float(k % 2), float(k / 2));
+          vec2 hid = id - o2;
+          float hk = hash(hid + 13.0);
+          if (hk < 0.9 || hash(hid) < 0.1) continue;
+          vec2 lp = f + o2;                          // posición del píxel respecto a la celda del que sostiene
+          float hh = hash(hid), hj = jumpOf(hid, wave);
+          vec3 fc = pal(hash(hid + 21.0));
+          if (hk > 0.955) {                          // bandera en un mástil, ondeando
+            float sway = sin(uTime * (2.0 + uExcite * 3.0) + hh * 30.0) * 0.12;
+            vec2 pt = vec2(0.77 + sway, 1.65 + hj);
+            if (sdSeg(lp, vec2(0.77, 0.45 + hj), pt) < 0.018) col = vec3(0.55, 0.55, 0.6);
+            vec2 cl = lp - pt;
+            float ph = cl.x * 9.0 - uTime * (7.0 + 5.0 * uExcite) + hh * 20.0;
+            float wv = uFx > 1.5 ? sin(ph) * 0.09 * (cl.x / 0.75) : 0.0;
+            float cy = cl.y - wv;
+            if (cl.x > 0.0 && cl.x < 0.75 && cy > -0.42 && cy < 0.0) {
+              float shade = uFx > 1.5 ? 0.75 + 0.3 * cos(ph) : 0.9;
+              float stripe = step(0.5, fract(-cy * 4.8)) * step(0.5, hash(hid + 41.0));
+              col = mix(fc, pal(hash(hid + 31.0)), stripe) * shade * 0.85;
+            }
+          } else if (o2.x < 0.5) {                   // cartel sobre la cabeza, con "letras"
+            float bob = sin(uTime * (3.0 + 4.0 * uExcite) + hh * 25.0) * 0.05;
+            vec2 sc = lp - vec2(0.5, 1.22 + hj + bob);
+            vec2 sb = abs(sc) - vec2(0.42, 0.24);
+            float sd = max(sb.x, sb.y);
+            if (sd < 0.0) {
+              vec2 tg = (sc + vec2(0.42, 0.24)) / vec2(0.84, 0.48);
+              float row = floor(tg.y * 3.0), fy = fract(tg.y * 3.0);
+              float letter = step(0.25, fy) * step(fy, 0.8) * step(0.35, hash(vec2(floor(tg.x * 7.0), row) + hid)) * step(0.08, tg.x) * step(tg.x, 0.92);
+              col = mix(fc * 0.9 + 0.08, vec3(0.03, 0.02, 0.05), letter) + fc * 0.4 * smoothstep(-0.04, 0.0, sd);
+            }
+          }
+        }
+      }
+    }
     // de lejos: textura de multitud por bloques, filas iluminadas y ola
     vec2 cb = floor(q / vec2(3.0, 2.0));
     float hb = hash(cb + 3.3);
@@ -153,7 +248,6 @@ void main(){
     float shim = 0.5 + 0.5 * sin(uTime * (2.0 + hb * 5.0) + hb * 30.0);
     vec3 avg = vec3(0.07, 0.055, 0.13) + tint * (0.12 + 0.2 * shim) * hb + vec3(0.45, 0.4, 0.8) * wave * 0.3
              + vec3(0.5, 0.6, 0.8) * step(0.93 - 0.08 * uExcite, hash(cb + floor(uTime * 6.0) * 0.37)) * 0.35;
-    float lod = smoothstep(0.25, 0.6, px);
     col = mix(col, avg, lod);
     col += vec3(0.0, 0.55, 1.0) * gridLine(q.y / 8.0, 1.0) * 0.16;
     // luces del público (barras de luz y celulares), visibles a cualquier distancia
@@ -163,10 +257,14 @@ void main(){
     float rad = max(0.07, length(fwidth(q2)) * 0.8);
     float dotv = 1.0 - smoothstep(rad * 0.5, rad, length(f2));
     float on = step(0.45 - 0.3 * uExcite, h2) * (0.55 + 0.45 * sin(uTime * (1.5 + h2 * 6.0) + h2 * 40.0));
-    float flash = step(0.985 - uExcite * 0.02, hash(id2 + floor(uTime * 8.0) * 0.13));
+    float flash = step(0.982 - uExcite * 0.035, hash(id2 + floor(uTime * 8.0) * 0.13));   // flashes de cámaras
     vec3 lc = h2 > 0.85 ? vec3(1.0) : mix(vec3(0.0, 1.0, 0.85), vec3(1.0, 0.3, 0.9), hash(id2 + 9.0));
     float energy = min(1.0, 0.012 / (rad * rad));
     col += (lc * on * 1.1 + vec3(1.6) * flash) * dotv * energy;
+    if (uFx > 1.5 && flash > 0.5) {   // destello en cruz del flash
+      vec2 a2 = abs(f2) / max(rad, 0.02);
+      col += vec3(1.4, 1.4, 1.6) * (exp(-a2.x * 3.0) * exp(-a2.y * 0.35) + exp(-a2.y * 3.0) * exp(-a2.x * 0.35)) * 0.5 * energy;
+    }
     fog *= 0.6;
   } else if (uMode == 7) {   // ciudad
     vec3 n = normalize(vNrm);
@@ -186,12 +284,32 @@ void main(){
     float g = exp(-x * x * 3.0) * pow(1.0 - vUV.x, 1.4);
     o = vec4(vCol * g * 0.1 * uDim, 1.0);
     return;
+  } else if (uMode == 16) {  // haces de los reflectores móviles y faros de la torre (aditivo)
+    float x = (vUV.y - 0.5) * 2.0;
+    float g = exp(-x * x * 4.0) * (0.25 + 0.75 * pow(1.0 - vUV.x, 0.7));
+    o = vec4(vCol * g * 0.16 * (1.0 - fog * 0.7) * uDim, 1.0);
+    return;
+  } else if (uMode == 17) {  // motas de luz flotantes (aditivo)
+    vec2 c = vUV - 0.5;
+    float g = exp(-dot(c, c) * 28.0);
+    float tw = 0.55 + 0.45 * sin(uTime * (1.5 + vSize.y * 3.0) + vSize.y * 40.0);
+    float fade = 1.0 - smoothstep(uMoteBox * 0.3, uMoteBox * 0.5, length(vWorld.xz - uCam.xz));
+    o = vec4(vCol * g * tw * fade * (1.0 - fog) * uDim * 0.9, 1.0);
+    return;
   } else if (uMode == 9) {   // torre central
     vec2 d = min(vUV, 1.0 - vUV) * vSize;
     float edge = exp(-min(d.x, d.y) * 3.0);
-    float band = smoothstep(0.92, 1.0, fract(vWorld.y * 0.05 - uTime * 0.3));
-    float rib = gridLine(atan(vWorld.z, vWorld.x) * 3.8197, 1.0);
-    col = vec3(0.025, 0.03, 0.06) + vCol * band * 1.1 + vCol * edge * 1.1 + vCol * rib * 0.25;
+    float ta = atan(vWorld.z, vWorld.x);
+    float band = smoothstep(0.92, 1.0, fract(vWorld.y * 0.05 - uTime * 0.3));            // bandas que suben
+    float band2 = smoothstep(0.95, 1.0, fract(-vWorld.y * 0.035 - uTime * 0.45));        // bandas que bajan
+    float spiral = smoothstep(0.88, 1.0, fract(ta * 0.9549 + vWorld.y * 0.04 - uTime * 0.25));   // 6 espirales que giran
+    float rib = gridLine(ta * 3.8197, 1.0);
+    float pulse = 0.8 + 0.25 * sin(uTime * 2.4) + 0.7 * uExcite;                         // late más fuerte con la emoción
+    vec3 c2 = vec3(1.0, 0.3, 0.8);
+    col = vec3(0.03, 0.035, 0.07) + vCol * band * 1.25 * pulse + c2 * band2 * 0.8 + mix(vCol, c2, 0.5) * spiral * 0.5 * pulse
+        + vCol * edge * 1.3 + vCol * rib * 0.3;
+    float cell = hash(floor(vec2(ta * 15.0, vWorld.y * 0.5)));                           // paneles que destellan
+    col += vCol * step(0.97, fract(cell * 13.0 + uTime * 0.5)) * 0.45;
   } else if (uMode == 10) {  // estela: cinta firme, nítida, con borde superior brillante
     float v = vUV.y, f = vSize.x;
     vec3 c = vCol;
@@ -258,7 +376,7 @@ function program(vs, fs) {
 }
 const prog = program(VS, FS);
 const U = {};
-for (const n of ['uVP', 'uModel', 'uMirror', 'uMode', 'uCam', 'uFog', 'uTime', 'uTint', 'uDim', 'uAlpha', 'uClip', 'uExcite', 'uTex', 'uLabel', 'uHoleN', 'uHA', 'uHB'])
+for (const n of ['uVP', 'uModel', 'uMirror', 'uMode', 'uCam', 'uFog', 'uTime', 'uTint', 'uDim', 'uAlpha', 'uClip', 'uExcite', 'uTex', 'uLabel', 'uHoleN', 'uHA', 'uHB', 'uFx', 'uSpot', 'uSpotC', 'uSpotN', 'uKillT', 'uMoteBox'])
   U[n] = gl.getUniformLocation(prog, n);
 const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const mirrorMat = P => [1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 2 * P, 0, 1];
@@ -927,6 +1045,7 @@ function drawWorld(cam, opt) {
   gl.uniform1f(U.uTime, time);
   gl.uniform1f(U.uDim, 1); gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uClip, -1e9); gl.uniform1f(U.uExcite, excite);
   gl.uniformMatrix4fv(U.uMirror, false, IDENT); gl.uniformMatrix4fv(U.uModel, false, IDENT);
+  setStageUniforms();   // reflectores, nivel de efectos y pulso de eliminación (mundo.js)
   holes(false);
   gl.uniform1i(U.uTex, 0); gl.uniform1i(U.uLabel, 1);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texLabel);
@@ -976,7 +1095,7 @@ function drawWorld(cam, opt) {
   drawS(vShadow, 14);
   gl.blendFunc(gl.ONE, gl.ONE);
   drawS(vGlow, 2);
-  if (opt.beams) drawS(S.beams, 8);
+  if (opt.beams) { drawS(S.beams, 8); drawStageFx(); }   // haces fijos + reflectores móviles y motas
   gl.depthMask(true); gl.disable(gl.BLEND);
   gl.bindVertexArray(null);
 }

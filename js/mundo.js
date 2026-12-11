@@ -522,3 +522,74 @@ function updateLaunchers(dt) {
     if (L.charge > 0) L.charge += dt;
   }
 }
+
+// ======================= Espectáculo: reflectores, faros de la torre y motas de luz =======================
+// La cantidad de efectos depende de quality.fx (2 = todo, 1 = reducido, 0 = mínimo); ver main.js.
+const SPOT_COLS = [[0.4, 0.9, 1], [1, 0.4, 0.9], [0.9, 0.9, 1], [0.6, 0.4, 1], [0.3, 1, 0.7], [1, 0.6, 0.3]];
+const gSpot = new Geo(4000), vSpot = makeVAO();
+const spotU = new Float32Array(24), spotC = new Float32Array(18);   // datos de los círculos de luz para el shader del piso
+let spotN = 0, stageT = 0, killT = -100, lastExcite = 0;
+const MOTE_N = 900, MOTE_BOX = 140;
+// Motas: cada una es un cuadradito con un número aleatorio; el shader las mueve y las pone de cara a la cámara.
+const vMotes = (() => {
+  const g = new Geo(MOTE_N * 6 * FLOATS);
+  const cols = [[0.5, 0.9, 1], [1, 0.5, 0.9], [0.8, 0.7, 1], [1, 0.85, 0.5]];
+  for (let i = 0; i < MOTE_N; i++) {
+    const s = [Math.random(), Math.random(), Math.random()], c = cols[i % 4], size = rand(0.18, 0.5), ph = Math.random();
+    const V = (u, w) => g.v(s[0], s[1], s[2], c, u, w, size, ph, 0, 1, 0);
+    V(0, 0); V(1, 0); V(1, 1); V(0, 0); V(1, 1); V(0, 1);
+  }
+  return staticVAO(g);
+})();
+
+// Haz de luz como dos rectángulos cruzados, de ancho a en el origen a ancho b en el destino.
+function beamQuads(g, O, T, a, b, c) {
+  const dir = norm(sub(T, O));
+  let s1 = cross(dir, [0, 1, 0]);
+  s1 = Math.hypot(s1[0], s1[1], s1[2]) < 1e-3 ? [1, 0, 0] : norm(s1);
+  const s2 = norm(cross(dir, s1));
+  for (const s of [s1, s2]) {
+    g.quad([O[0] - s[0] * a, O[1] - s[1] * a, O[2] - s[2] * a], [T[0] - s[0] * b, T[1] - s[1] * b, T[2] - s[2] * b],
+      [T[0] + s[0] * b, T[1] + s[1] * b, T[2] + s[2] * b], [O[0] + s[0] * a, O[1] + s[1] * a, O[2] + s[2] * a], c, 1, 1);
+  }
+}
+
+// Se llama en cada fotograma desde loop(): mueve los reflectores y detecta eliminaciones (pulso en el piso).
+function updateStage(dt) {
+  stageT += dt * (1 + excite * 1.5);                  // con emoción, los reflectores barren más rápido
+  if (excite > lastExcite + 0.3) killT = time;       // acaba de haber una eliminación
+  lastExcite = excite;
+  gSpot.reset();
+  spotN = quality.fx >= 2 ? 6 : quality.fx >= 1 ? 3 : 0;
+  for (let k = 0; k < spotN; k++) {
+    const kk = k * (6 / spotN);                       // con 3 reflectores, se reparten alrededor igual
+    const th0 = (kk + 0.5) * Math.PI / 3;
+    const O = [Math.cos(th0) * 600, 118, Math.sin(th0) * 600];   // colgados del borde alto de las gradas
+    const tA = th0 + Math.sin(stageT * 0.19 + kk * 1.1) * 0.8;
+    const tr = 120 + 220 * (0.5 + 0.5 * Math.sin(stageT * 0.23 + kk * 1.7));
+    const T = [Math.cos(tA) * tr, 0, Math.sin(tA) * tr];
+    beamQuads(gSpot, O, T, 1.5, 14, SPOT_COLS[kk]);
+    spotU.set([T[0], T[2], 18, 1], k * 4); spotC.set(SPOT_COLS[kk], k * 3);
+  }
+  if (quality.fx >= 1) for (let k = 0; k < 3; k++) {   // 3 faros girando en la cima de la torre
+    const ph = time * 0.4 + k * Math.PI * 2 / 3, el = 55 * DEG, L = 260, y0 = TOWER_TOP + 1;
+    beamQuads(gSpot, [0, y0, 0], [Math.cos(ph) * Math.cos(el) * L, y0 + Math.sin(el) * L, Math.sin(ph) * Math.cos(el) * L], 0.8, 20,
+      k % 2 ? [1, 0.3, 0.8] : [0.2, 0.85, 1]);
+  }
+  upload(vSpot, gSpot);
+}
+// Datos de reflectores y efectos para el shader (se llama al empezar a dibujar cada vista).
+function setStageUniforms() {
+  gl.uniform1f(U.uFx, quality.fx); gl.uniform1f(U.uKillT, killT);
+  gl.uniform1i(U.uSpotN, spotN); gl.uniform4fv(U.uSpot, spotU); gl.uniform3fv(U.uSpotC, spotC);
+}
+// Dibuja haces y motas (con mezcla aditiva, ya activada por drawWorld).
+function drawStageFx() {
+  drawS(vSpot, 16);
+  const n = quality.fx >= 2 ? MOTE_N : quality.fx >= 1 ? 350 : 0;
+  if (n) {
+    gl.uniform1f(U.uMoteBox, MOTE_BOX); gl.uniform1i(U.uMode, 17);
+    gl.bindVertexArray(vMotes.vao); gl.drawArrays(gl.TRIANGLES, 0, n * 6);
+    gl.uniform1f(U.uMoteBox, 0);
+  }
+}

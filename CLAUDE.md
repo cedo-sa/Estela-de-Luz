@@ -18,7 +18,8 @@ js/render.js    WebGL: contexto, shaders, post-proceso (bloom), clase Geo, cáma
                 en pantallas, partículas, dibujo dinámico (estelas, rampas) y render() por fotograma
 js/motos.js     Modelos 3D de moto y piloto, geometría 2D, física (moveBike, colisiones, turbo),
                 piloto a pie, eliminaciones/reaparición y physicsStep()
-js/mundo.js     Estadio, rampas, huecos, espirales, monedas, lanzadores de aros y sus modelos
+js/mundo.js     Estadio, rampas, huecos, espirales, monedas, lanzadores de aros y sus modelos;
+                al final, reflectores, faros de la torre y motas de luz (updateStage)
 js/ia.js        Rivales: castRay, pickGoal, aiThink
 js/interfaz.js  HUD, marcador, minimapa, menú, opciones (openCfg/closeCfg, newMatch, toMenu)
                 y controles de teclado/táctiles
@@ -65,6 +66,17 @@ comprobar el fin de partida.
 `DIFF[x].cut` = probabilidad de que un rival "cace" al jugador (`b.hunt`): si va a su lado o
 delante apunta por delante de él para cortarle el paso. `aiTurbo` usa turbo al cazar y en
 rectas despejadas. `aiThinkClassic` para el giro de 90° (recto / izquierda / derecha).
+
+## Espectáculo (escenario y público)
+- Público: todo en el shader (`uMode == 6` en render.js): cabeza, pelo, cuello, torso, brazos;
+  banderas y carteles (los sostiene ~10% de la gente), flashes de cámaras, la "ola".
+  `jumpOf()` hace saltar más con `uExcite` (= `excite`, que vale 1 tras cada eliminación).
+- mundo.js (al final): `updateStage(dt)` mueve reflectores y faros de la torre y detecta
+  eliminaciones (pulso rosa en el piso, `killT`); `setStageUniforms()` y `drawStageFx()`
+  (haces `uMode 16`, motas de luz flotantes `uMode 17`, se colocan en el vertex shader).
+- Piso: pulso de luz desde el centro y círculos de los reflectores. Torre: `uMode == 9`.
+- Calidad: `quality.fx` (2 todo, 1 reducido, 0 mínimo). En "Automática", si va lento baja
+  primero `fx` y al final la resolución (`quality.low`); si va fluido, sube `fx` poco a poco.
 
 ## Pruebas
 `window.__ml` (al final de main.js) expone ganchos para probar desde la consola:
