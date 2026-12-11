@@ -26,9 +26,12 @@ function updateBoard(force) {
   if (!force && boardT > 0) return;
   boardT = 15;
   const sorted = [...bikes].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+  // Con muchos competidores solo se ven los 9 primeros y tu fila (con el puesto delante).
+  const many = bikes.length > 12;
   sorted.forEach((b, i) => {
     b.row.style.order = i;
-    b.row.querySelector('span').textContent = b.name;
+    b.row.style.display = !many || i < 9 || b.human ? '' : 'none';
+    b.row.querySelector('span').textContent = many ? `${i + 1}. ${b.name}` : b.name;
     b.row.querySelector('b').textContent = b.kills;
     b.row.classList.toggle('dead', !b.alive && !onFoot(b) && state !== 'menu');
   });

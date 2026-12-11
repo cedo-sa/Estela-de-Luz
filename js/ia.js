@@ -3,39 +3,57 @@
 'use strict';
 
 // ---------- IA ----------
-function castRay(b, ang, maxD) {
-  const dx = Math.cos(ang), dz = Math.sin(ang);
-  let best = maxD;
-  const lx = -dz * 0.5, lz = dx * 0.5;
-  const O = [[b.x, b.z], [b.x + lx, b.z + lz], [b.x - lx, b.z - lz]];
-  const test = (ax, az, bx, bz) => { for (const o of O) { const t = raySeg(o[0], o[1], dx, dz, ax, az, bx, bz); if (t < best) best = t; } };
+// Un rival lanza muchos rayos seguidos desde el mismo sitio (aiThink). Para no recorrer todas las
+// estelas en cada rayo (con 40 motos eran millones de pruebas por segundo), el primer rayo de cada
+// paso de física junta en una lista los bordes y trozos de estela cercanos, y los demás la reutilizan.
+const rayC = { b: null, n: -1, maxD: 0, edges: [], segs: [] };
+function rayPrep(b, maxD) {
+  rayC.b = b; rayC.n = physN; rayC.maxD = maxD;
+  const E = rayC.edges, S = rayC.segs;
+  E.length = 0; S.length = 0;
   for (const e of EDGES) {
     if (e.ramp >= 0 && !rampSolid(RAMPS[e.ramp])) continue;
     if (!(Math.max(e.hiA, e.hiB) > b.y + STEP && Math.min(e.loA, e.loB) < b.y + CLEAR)) continue;
     const ddx = e.mx - b.x, ddz = e.mz - b.z, rr = maxD + e.hl;
     if (ddx * ddx + ddz * ddz > rr * rr) continue;
-    test(e.ax, e.az, e.bx, e.bz);
+    E.push(e);
   }
-  const x0 = Math.min(b.x, b.x + dx * maxD) - 2, x1 = Math.max(b.x, b.x + dx * maxD) + 2;
-  const z0 = Math.min(b.z, b.z + dz * maxD) - 2, z1 = Math.max(b.z, b.z + dz * maxD) + 2;
+  const R = maxD + 2, x0 = b.x - R, x1 = b.x + R, z0 = b.z - R, z1 = b.z + R;
   const seg = (a, c) => {
     const ty = (a[2] + c[2]) / 2;
     if (b.y > ty + TRAIL_H + 0.5 || b.y + 2 < ty) return false;
     if (Math.max(a[0], c[0]) < x0 || Math.min(a[0], c[0]) > x1 || Math.max(a[1], c[1]) < z0 || Math.min(a[1], c[1]) > z1) return false;
-    test(a[0], a[1], c[0], c[1]);
+    S.push(a[0], a[1], c[0], c[1]);
     return false;
   };
   const boxHit = bx => bx && !(bx[2] < x0 || bx[0] > x1 || bx[3] < z0 || bx[1] > z1);
+  for (const o of bikes) if (o !== b && o.trail.length && boxHit(o.box)) eachSeg(o.trail, emitting(o) ? rear(o) : null, seg);
+  for (const g of ghosts) if ((g.ring || g.o !== b) && boxHit(g.box)) eachSeg(g.P, null, seg);
+  for (const d of rings) if (boxHit(d.box)) eachSeg(d.trail, ringHead(d), seg);
+}
+function castRay(b, ang, maxD) {
+  if (rayC.b !== b || rayC.n !== physN || rayC.maxD < maxD) rayPrep(b, maxD);
+  const dx = Math.cos(ang), dz = Math.sin(ang);
+  let best = maxD;
+  const lx = -dz * 0.5, lz = dx * 0.5;
+  const O = [[b.x, b.z], [b.x + lx, b.z + lz], [b.x - lx, b.z - lz]];
+  const test = (ax, az, bx, bz) => { for (const o of O) { const t = raySeg(o[0], o[1], dx, dz, ax, az, bx, bz); if (t < best) best = t; } };
+  for (const e of rayC.edges) test(e.ax, e.az, e.bx, e.bz);
+  const x0 = Math.min(b.x, b.x + dx * maxD) - 2, x1 = Math.max(b.x, b.x + dx * maxD) + 2;
+  const z0 = Math.min(b.z, b.z + dz * maxD) - 2, z1 = Math.max(b.z, b.z + dz * maxD) + 2;
+  const S = rayC.segs;
+  for (let i = 0; i < S.length; i += 4) {
+    const ax = S[i], az = S[i + 1], cx = S[i + 2], cz = S[i + 3];
+    if (Math.max(ax, cx) < x0 || Math.min(ax, cx) > x1 || Math.max(az, cz) < z0 || Math.min(az, cz) > z1) continue;
+    test(ax, az, cx, cz);
+  }
   for (const o of bikes) {
     if (o === b) continue;
-    if (o.trail.length && boxHit(o.box)) eachSeg(o.trail, emitting(o) ? rear(o) : null, seg);
     if (o.alive && o.immune <= 0 && Math.abs(o.y - b.y) < 1.5) {
       const ca = Math.cos(o.a), sa = Math.sin(o.a), ahead = 1.2 + o.speed * 0.6;
       test(o.x - ca * 1.2, o.z - sa * 1.2, o.x + ca * ahead, o.z + sa * ahead);
     }
   }
-  for (const g of ghosts) if ((g.ring || g.o !== b) && boxHit(g.box)) eachSeg(g.P, null, seg);
-  for (const d of rings) if (boxHit(d.box)) eachSeg(d.trail, ringHead(d), seg);
   for (const d of rings) {
     if (Math.abs((d.lv ? H : 0) - b.y) > 3) continue;
     const vl = Math.hypot(d.vx, d.vz) || 1, nx = -d.vz / vl * (RING_R + 2), nz = d.vx / vl * (RING_R + 2);

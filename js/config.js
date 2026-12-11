@@ -17,11 +17,21 @@ const RAMP_DOWN = 12, WALK_V = 8, COIN_R = 2.6;
 const FOG = 0.0007;
 const WHITE = [1, 1, 1];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+// Color HSL (tono 0..360, saturación y luz 0..1) → '#rrggbb'
+function hslHex(h, s, l) {
+  const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255); };
+  return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+const MAX_PLAYERS = 40;
 
 const PILOTS = [
   ['JUGADOR', '#00f0ff'], ['NOVA', '#ff2bd6'], ['PULSAR', '#7dff2a'], ['VÓRTICE', '#ffa00d'],
   ['ÓRBITA', '#ffe62a'], ['TITÁN', '#ff3b3b'], ['CÉFIRO', '#9b6bff'], ['QUÁSAR', '#2affc0'],
   ['LUMEN', '#e8f0ff'], ['ÍGNEA', '#ff7a3d'], ['ZAFIRO', '#3d7bff'], ['ECO', '#ff8ad8'],
+  // Pilotos 13 a 40: colores repartidos por todo el círculo de colores (máximo 40 competidores).
+  ...['ASTRA', 'BÓLIDO', 'CIRRO', 'DELTA', 'ÉTER', 'FÉNIX', 'GAMMA', 'HALO', 'IÓN', 'JADE', 'KRIPTÓN', 'LÁSER', 'METEORO', 'NÉBULA',
+    'ÓNIX', 'PLASMA', 'RADAR', 'SIRIO', 'TORNADO', 'ULTRA', 'VEGA', 'XENÓN', 'ZENIT', 'COMETA', 'AURORA', 'BRISA', 'CRÁTER', 'RELÁMPAGO']
+    .map((name, i) => [name, hslHex((i * 137.5 + 20) % 360, i % 3 === 2 ? 0.7 : 1, i % 2 ? 0.62 : 0.55)]),
 ].map(([name, css], i) => ({ name, css, col: hexRgb(css), idx: i, human: i === 0,
   aggr: 0.35 + Math.random() * 0.3, err: 0.003 + Math.random() * 0.006, kills: 0, deaths: 0, alive: false, trail: [], char: 0, bike: 0 }));
 
@@ -54,7 +64,7 @@ try { Object.assign(cfg, JSON.parse(store.get('ml_cfg', '{}'))); } catch (e) {}
 const saveCfg = () => store.set('ml_cfg', JSON.stringify(cfg));
 const CFG_SCHEMA = [
   { k: 'diff', label: 'DIFICULTAD', opts: [['facil', 'Fácil'], ['normal', 'Normal'], ['dificil', 'Difícil'], ['experto', 'Experto']] },
-  { k: 'n', label: 'COMPETIDORES (contándote)', opts: [[4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']] },
+  { k: 'n', label: 'COMPETIDORES (contándote)', opts: [[4, '4'], [8, '8'], [12, '12'], [20, '20'], [30, '30'], [40, '40']] },
   { k: 'dur', label: 'DURACIÓN DE LA PARTIDA', opts: [[60, '1 min'], [180, '3 min'], [300, '5 min']] },
   { k: 'ctrl', label: 'CONTROL EN CELULAR', opts: [['swipe', 'Deslizar'], ['buttons', 'Botones']] },
   { k: 'turn', label: 'TIPO DE GIRO', opts: [['libre', 'Giro libre'], ['clasico', 'Giro clásico 90°']] },

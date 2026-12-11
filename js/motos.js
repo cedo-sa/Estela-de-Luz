@@ -59,8 +59,8 @@ function buildBody(c, type) {
 }
 // Medio ancho de las llantas (deportivas, anchas, de pista). La trasera es mucho más ancha.
 const TIRE_HW_F = 0.08, TIRE_HW_R = 0.125;
-function buildWheel(c, front) {
-  const g = new Geo(40000);
+function buildWheel(c, front, lo) {
+  const g = new Geo(40000); g.lo = !!lo;
   const R = front ? 0.255 : 0.27, hw = front ? TIRE_HW_F : TIRE_HW_R;   // radio y medio ancho de la llanta
   const shR = hw * 0.6, side = R - shR, rimR = side - 0.012;            // hombro redondeado, flanco y aro
   const tire = [0.045, 0.045, 0.055], metal = [0.6, 0.62, 0.7], rimC = [0.08, 0.08, 0.1];
@@ -120,8 +120,8 @@ function helmet(g, o, c, ch, hc) {
   }
   if (ch.helmet === 'eyes') for (const s of [-1, 1]) g.ball(P(0.14, 0.01, s * 0.045), 0.022, c, 1);
 }
-function buildRider(c, ch) {
-  const g = new Geo(80000), k = ch.build;
+function buildRider(c, ch, lo) {
+  const g = new Geo(80000), k = ch.build; g.lo = !!lo;
   const hc = ch.hc || c.map(v => v * 0.55 + 0.15);
   const off = (p, d) => [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
   for (const s of [-1, 1]) {
@@ -129,22 +129,22 @@ function buildRider(c, ch) {
     const hip = [-0.2, 0.72, s * 0.1 * k], knee = [0.14, 0.6, s * 0.21 * k], ankle = [0.0, 0.37, s * 0.18];
     g.tube(hip, knee, 0.082 * k, 0.06 * k, 12, SUIT);                                   // muslo
     g.ellip(knee, 0.072 * k, 0.064 * k, 0.064 * k, ARMOR);                              // rodillera
-    g.ellip(off(knee, [0.0, -0.035, s * 0.055 * k]), 0.045, 0.028, 0.018, c, 1);        // deslizador de rodilla brillante
+    g.ellip(off(knee, [0.0, -0.035, s * 0.055 * k]), 0.045, 0.028, 0.018, c, 1, 5, 9);        // deslizador de rodilla brillante
     g.tube(knee, ankle, 0.06 * k, 0.044, 12, SUIT);                                     // pantorrilla
-    g.ellip(off(knee, [0.035, -0.12, 0]), 0.035, 0.08, 0.05 * k, ARMOR);                // protector de espinilla
+    g.ellip(off(knee, [0.035, -0.12, 0]), 0.035, 0.08, 0.05 * k, ARMOR, 0, 5, 9);                // protector de espinilla
     g.tube(off(ankle, [0, -0.01, 0]), off(ankle, [-0.02, 0.12, 0]), 0.052, 0.05, 10, ARMOR);   // caña de la bota
     g.ellip([0.05, 0.34, s * 0.18], 0.1, 0.052, 0.05, ARMOR);                           // pie
-    g.ellip([0.13, 0.335, s * 0.18], 0.032, 0.022, 0.03, c, 1);                         // puntera brillante
+    g.ellip([0.13, 0.335, s * 0.18], 0.032, 0.022, 0.03, c, 1, 5, 9);                         // puntera brillante
     g.tube(off(hip, [0.02, 0.055, s * 0.05 * k]), off(knee, [0, 0.055, s * 0.05 * k]), 0.011, 0.011, 5, c, 1);
     // Brazos: hombrera, codera, antebrazo y guante con nudillera
     const sh = [0.12, 0.98, s * 0.15 * k], el = [0.28, 0.86, s * 0.22 * k], hand = [0.4, 0.785, s * 0.245];
     g.ellip(sh, 0.092 * k, 0.076 * k, 0.092 * k, ARMOR);
     g.tube(sh, el, 0.054 * k, 0.046 * k, 12, SUIT);
-    g.ellip(off(el, [0.0, 0.01, s * 0.01]), 0.05 * k, 0.05 * k, 0.05 * k, ARMOR);      // codera
+    g.ellip(off(el, [0.0, 0.01, s * 0.01]), 0.05 * k, 0.05 * k, 0.05 * k, ARMOR, 0, 5, 9);      // codera
     g.tube(el, hand, 0.047 * k, 0.036, 12, SUIT);
     g.tube(off(hand, [-0.075, 0.035, 0]), off(hand, [-0.02, 0.01, 0]), 0.046, 0.044, 10, ARMOR);   // puño del guante
     g.ellip(hand, 0.055, 0.04, 0.048, ARMOR);
-    g.ellip(off(hand, [0.02, 0.028, 0]), 0.032, 0.014, 0.038, c, 1);                    // nudillera
+    g.ellip(off(hand, [0.02, 0.028, 0]), 0.032, 0.014, 0.038, c, 1, 5, 9);                    // nudillera
     g.tube(off(sh, [0, 0.05 * k, s * 0.02]), off(el, [0, 0.045 * k, s * 0.02]), 0.01, 0.01, 5, c, 1);
   }
   // Cadera, cintura estrecha y pecho ancho (inclinado hacia delante)
@@ -182,24 +182,24 @@ function buildWalker(c, ch) {   // piloto de pie (1,8 m), con piernas y brazos a
   gl1.tube([0.02, -0.44, 0], [0, -0.86, 0], 0.056 * k, 0.045, 12, SUIT);
   gl1.ellip([0.06, -0.9, 0], 0.12, 0.05, 0.058, ARMOR);
   gl1.tube([0.07, -0.05, 0], [0.07, -0.4, 0], 0.01, 0.01, 5, c, 1);
-  gl1.ellip([0.09, -0.46, 0], 0.02, 0.04, 0.035, c, 1);                                 // deslizador de rodilla
+  gl1.ellip([0.09, -0.46, 0], 0.02, 0.04, 0.035, c, 1, 5, 9);                                 // deslizador de rodilla
   gl1.tube([0.005, -0.7, 0], [0, -0.86, 0], 0.055, 0.052, 10, ARMOR);                   // caña de la bota
-  gl1.ellip([0.16, -0.9, 0], 0.03, 0.025, 0.04, c, 1);                                  // puntera brillante
+  gl1.ellip([0.16, -0.9, 0], 0.03, 0.025, 0.04, c, 1, 5, 9);                                  // puntera brillante
   ga.tube([0, 0, 0], [0, -0.3, 0], 0.052 * k, 0.045 * k, 10, SUIT);
   ga.ball([0, -0.3, 0], 0.045 * k, SUIT);
   ga.tube([0, -0.3, 0], [0.04, -0.56, 0], 0.044 * k, 0.037, 10, SUIT);
   ga.ellip([0.05, -0.62, 0], 0.045, 0.055, 0.04, ARMOR);
   ga.tube([0.045, -0.02, 0], [0.045, -0.28, 0], 0.009, 0.009, 5, c, 1);
-  ga.ellip([-0.025, -0.3, 0], 0.04, 0.05, 0.048 * k, ARMOR);                            // codera
+  ga.ellip([-0.025, -0.3, 0], 0.04, 0.05, 0.048 * k, ARMOR, 0, 5, 9);                            // codera
   ga.tube([0.03, -0.46, 0], [0.045, -0.56, 0], 0.046, 0.044, 10, ARMOR);                // puño del guante
-  ga.ellip([0.075, -0.62, 0], 0.022, 0.032, 0.036, c, 1);                               // nudillera
+  ga.ellip([0.075, -0.62, 0], 0.022, 0.032, 0.036, c, 1, 5, 9);                               // nudillera
   return { torso: staticVAO(gt), leg: staticVAO(gl1), arm: staticVAO(ga), k };
 }
 const vaoCache = {};
 const cached = (key, fn) => vaoCache[key] || (vaoCache[key] = fn());
 const bodyVAO = b => cached(`b${b.idx}_${b.bike}`, () => buildBody(b.col, b.bike));
-const wheelVAO = (b, f) => cached(`w${b.idx}${f ? 'f' : 'r'}`, () => buildWheel(b.col, f));
-const riderVAO = b => cached(`r${b.idx}_${b.char}`, () => buildRider(b.col, CHARS[b.char]));
+const wheelVAO = (b, f, lo) => cached(`w${b.idx}${f ? 'f' : 'r'}${lo ? 'L' : ''}`, () => buildWheel(b.col, f, lo));
+const riderVAO = (b, lo) => cached(`r${b.idx}_${b.char}${lo ? 'L' : ''}`, () => buildRider(b.col, CHARS[b.char], lo));   // lo = versión ligera para lejos
 const walkerVAO = b => cached(`k${b.idx}_${b.char}`, () => buildWalker(b.col, CHARS[b.char]));
 
 // ======================= Geometría 2D =======================
@@ -409,7 +409,10 @@ function moveBike(b, dt) {
 function trailHit(b) {
   if (b.immune > 0) return null;
   const fx = b.x + Math.cos(b.a) * NOSE, fz = b.z + Math.sin(b.a) * NOSE, px = b.px, pz = b.pz;
+  // Filtro rápido: un trozo de estela que no toca el rectángulo del morro (ampliado HIT_R) no puede chocar.
+  const mnx = Math.min(px, fx) - HIT_R, mxx = Math.max(px, fx) + HIT_R, mnz = Math.min(pz, fz) - HIT_R, mxz = Math.max(pz, fz) + HIT_R;
   const test = (P, head) => eachSeg(P, head, (a, c) => {
+    if ((a[0] < mnx && c[0] < mnx) || (a[0] > mxx && c[0] > mxx) || (a[1] < mnz && c[1] < mnz) || (a[1] > mxz && c[1] > mxz)) return false;
     const ty = (a[2] + c[2]) / 2;
     if (b.y > ty + TRAIL_H + 0.05 || b.y + 1.5 < ty) return false;
     return segX(px, pz, fx, fz, a[0], a[1], c[0], c[1]) || distPointSeg(fx, fz, a[0], a[1], c[0], c[1]) < HIT_R;
@@ -651,7 +654,9 @@ function deadUpdate(b, dt) {
 }
 
 // ---------- Paso de física completo (se llama varias veces por fotograma) ----------
+let physN = 0;   // cuenta los pasos de física (la IA lo usa para reutilizar sus listas de obstáculos)
 function physicsStep(dt) {
+  physN++;
   updateRamps(dt);
   for (const b of bikes) {
     if (!b.alive) {

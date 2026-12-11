@@ -93,3 +93,14 @@ Moto: `buildBody` (se ensancha con `widen(g, 1.25)`), `buildWheel` (llantas depo
 perfil redondeado; medio ancho `TIRE_HW_F` / `TIRE_HW_R`: si se cambian, revisar que horquilla,
 basculante y escape no las atraviesen). Piloto: `buildRider` (sentado) y `buildWalker` (a pie).
 `setupMatch` construye todos los modelos antes de empezar para evitar tirones.
+
+## Hasta 40 competidores
+- `PILOTS` (config.js) tiene 40 pilotos (12 con color elegido a mano + 28 con `hslHex`); `MAX_PLAYERS = 40`.
+- Marcador: con más de 12, solo los 9 primeros y tu fila, con el puesto delante (`updateBoard`).
+- Rendimiento con muchas motos:
+  - IA: `rayPrep` (ia.js) junta una vez por paso de física (`physN`) los obstáculos cercanos;
+    los 11 rayos de `aiThink` reutilizan esa lista.
+  - `trailHit`: filtro rápido por rectángulo antes de las pruebas exactas.
+  - Nivel de detalle: a más de `LOD_DIST` (45 m) ruedas y piloto usan la versión ligera
+    (`Geo.lo = true` reduce los segmentos de tube/ellip/cyl/ring). `setupMatch` prepara las
+    ligeras de todos; con más de 12, las detalladas se crean al acercarse.

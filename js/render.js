@@ -531,7 +531,7 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 class Geo {
-  constructor(n = 60000) { this.a = new Float32Array(n); this.n = 0; }
+  constructor(n = 60000) { this.a = new Float32Array(n); this.n = 0; this.lo = false; }   // lo = versión con menos polígonos (para lejos)
   reset() { this.n = 0; }
   v(x, y, z, c, u, w, sw, sh, nx, ny, nz) {
     if (this.n + FLOATS > this.a.length) { const b = new Float32Array(this.a.length * 2); b.set(this.a); this.a = b; }
@@ -599,6 +599,7 @@ class Geo {
     this.hexa([P(p0, -1, -1), P(p0, 1, -1), P(p1, 1, -1), P(p1, -1, -1), P(p0, -1, 1), P(p0, 1, 1), P(p1, 1, 1), P(p1, -1, 1)], col, em);
   }
   tube(p0, p1, r0, r1, seg, col, em = 0) {
+    if (this.lo) seg = Math.max(4, seg >> 1);
     const d = norm(sub(p1, p0));
     const ref = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     const s = norm(cross(d, ref)), u = cross(s, d);
@@ -613,6 +614,7 @@ class Geo {
     }
   }
   ellip(c, rx, ry, rz, col, em = 0, lat = 8, lon = 14) {
+    if (this.lo) { lat = Math.max(4, lat >> 1); lon = Math.max(6, lon >> 1); }
     const P = (i, j) => {
       const th = i / lat * Math.PI, ph = j / lon * Math.PI * 2;
       const n = [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)];
@@ -626,6 +628,7 @@ class Geo {
   }
   ball(c, r, col, em = 0) { this.ellip(c, r, r, r, col, em, 7, 12); }
   cyl(cx, cy, z0, z1, r, seg, col, em = 0) {
+    if (this.lo) seg = Math.max(6, seg >> 1);
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
       const p = a => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
@@ -662,6 +665,7 @@ class Geo {
     }
   }
   ring(cx, cy, z, r0, r1, seg, col, em, nz) {
+    if (this.lo) seg = Math.max(6, seg >> 1);
     for (let i = 0; i < seg; i++) {
       const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
       const P = (a, r) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r, z];
@@ -977,12 +981,15 @@ function drawPart(vao, M, col) {
   drawS(vao, 3);
 }
 // sus = hundimiento de la suspensión (negativo = comprimida): baja carrocería y piloto, no las ruedas.
+let drawEye = [0, 0, 0];   // posición de la cámara que está dibujando (la pone drawWorld)
+const LOD_DIST = 45;       // más lejos que esto, la moto y el piloto se dibujan con menos polígonos
 function drawBikeModel(b, x, y, z, yaw, pitch, roll, spin, noRider, sus = 0) {
   const M = modelMat(x, y, z, yaw, pitch, roll, BIKE_S);
+  const lo = Math.hypot(x - drawEye[0], y - drawEye[1], z - drawEye[2]) > LOD_DIST;
   drawPart(bodyVAO(b), mul(M, Tm(0, BODY_PIV + sus / BIKE_S, 0)), b.col);
-  drawPart(wheelVAO(b, true), mul(M, mul(Tm(0.54, 0.26, 0), RzM(-spin))), b.col);
-  drawPart(wheelVAO(b, false), mul(M, mul(Tm(-0.52, 0.26, 0), RzM(-spin))), b.col);
-  if (!noRider) drawPart(riderVAO(b), mul(M, Tm(0, RIDER_PIV + sus * 1.2 / BIKE_S, 0)), b.col);
+  drawPart(wheelVAO(b, true, lo), mul(M, mul(Tm(0.54, 0.26, 0), RzM(-spin))), b.col);
+  drawPart(wheelVAO(b, false, lo), mul(M, mul(Tm(-0.52, 0.26, 0), RzM(-spin))), b.col);
+  if (!noRider) drawPart(riderVAO(b, lo), mul(M, Tm(0, RIDER_PIV + sus * 1.2 / BIKE_S, 0)), b.col);
 }
 function drawWalker(b, x, y, z, a, swing, armsUp) {
   const P = walkerVAO(b), M = modelMat(x, y, z, -a, 0, 0, 1);
@@ -1040,7 +1047,7 @@ function drawActors() {
 function drawWorld(cam, opt) {
   gl.useProgram(prog);
   gl.uniformMatrix4fv(U.uVP, false, cam.vp);
-  gl.uniform3fv(U.uCam, cam.pos);
+  gl.uniform3fv(U.uCam, cam.pos); drawEye = cam.pos;
   gl.uniform1f(U.uFog, cam.fog);
   gl.uniform1f(U.uTime, time);
   gl.uniform1f(U.uDim, 1); gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uClip, -1e9); gl.uniform1f(U.uExcite, excite);

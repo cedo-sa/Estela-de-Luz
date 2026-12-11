@@ -63,7 +63,7 @@ function placeBike(b, x, z, a, y) {
 }
 
 function setupMatch() {
-  bikes = PILOTS.slice(0, clamp(cfg.n, 2, 12));
+  bikes = PILOTS.slice(0, clamp(cfg.n, 2, MAX_PLAYERS));
   PILOTS.forEach(p => { p.row.style.display = bikes.includes(p) ? '' : 'none'; p.tag.style.display = 'none'; });
   player.char = cfg.char; player.bike = cfg.bike; player.coinBike = cfg.bike;
   bikes.forEach((b, i) => {
@@ -84,7 +84,11 @@ function setupMatch() {
   camYaw = player.a; camY = player.y;
   // Construye ya los modelos 3D de todos (moto, ruedas, piloto, piloto a pie) para que no se
   // creen de golpe en los primeros segundos de la carrera (eso daba tirones al empezar).
-  for (const b of bikes) { bodyVAO(b); wheelVAO(b, true); wheelVAO(b, false); riderVAO(b); walkerVAO(b); }
+  // Con muchos competidores solo se preparan las versiones ligeras (las detalladas, al acercarse).
+  for (const b of bikes) {
+    bodyVAO(b); wheelVAO(b, true, true); wheelVAO(b, false, true); riderVAO(b, true);
+    if (bikes.length <= 12 || b.human) { wheelVAO(b, true); wheelVAO(b, false); riderVAO(b); walkerVAO(b); }
+  }
   updateBoard(true);
 }
 
